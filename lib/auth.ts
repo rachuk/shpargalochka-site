@@ -108,6 +108,7 @@ export async function fetchAuth<T>(path: string, options: RequestInit = {}): Pro
     throw new Error(err.error || err.detail || `HTTP ${res.status}`);
   }
 
+  if (res.status === 204) return null as T; // e.g. DELETE
   return res.json();
 }
 

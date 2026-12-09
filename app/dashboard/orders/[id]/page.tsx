@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
 import { useAuth } from '@/providers/AuthProvider';
@@ -69,6 +69,9 @@ export default function OrderDetailPage() {
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [confirm, setConfirm] = useState<Offer | null>(null);
   const [paymentUrl, setPaymentUrl] = useState('');
+  const [declineFor, setDeclineFor] = useState<Offer | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const router = useRouter();
 
   const rawStatus = task?.raw_status ?? (task?.status === 'active' ? 'published' : task?.status);
   const isSelecting = task?.status === 'active' && rawStatus === 'published';
@@ -105,6 +108,35 @@ export default function OrderDetailPage() {
     setOffers(prev => prev.map(o => (o.id === offerId && o.chat ? { ...o, chat: { ...o.chat, unread: 0 } } : o)));
   }, []);
   const closeDrawer = useCallback(() => setDrawer(null), []);
+
+  async function declineOffer(offer: Offer) {
+    setActionLoading(true);
+    setError('');
+    try {
+      await fetchAuth(`/feedbacks/${offer.id}/decline/`, { method: 'POST' });
+      setOffers(prev => prev.filter(o => o.id !== offer.id));
+      setDeclineFor(null);
+      setDrawer(null);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Не вдалося відхилити відгук');
+      setDeclineFor(null);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function deleteTask() {
+    setActionLoading(true);
+    setError('');
+    try {
+      await fetchAuth(`/tasks/${id}/`, { method: 'DELETE' });
+      router.push('/dashboard/orders');
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Не вдалося видалити завдання');
+      setDeleting(false);
+      setActionLoading(false);
+    }
+  }
 
   async function payForOffer(offer: Offer) {
     setActionLoading(true);
@@ -210,6 +242,12 @@ export default function OrderDetailPage() {
                   </div>
                 )}
               </div>
+              {isCustomer && !task.executor_id && ['published', 'moderation', 'draft', 'expired'].includes(rawStatus ?? '') && (
+                <div className="lg:col-span-2 pt-4 border-t border-[var(--dash-border)] flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-[13px] text-[var(--dash-text-muted)]">Експерта ще не обрано, тож завдання можна прибрати з біржі.</p>
+                  <button type="button" onClick={() => setDeleting(true)} className="text-sm font-semibold text-red-600 hover:underline">Видалити завдання</button>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -298,6 +336,7 @@ export default function OrderDetailPage() {
                     onChoose={() => setConfirm(o)}
                     onChat={() => setDrawer({ kind: 'chat', offerId: o.id })}
                     onProfile={() => setDrawer({ kind: 'profile', offerId: o.id })}
+                    onDecline={isCustomer ? () => setDeclineFor(o) : undefined}
                   />
                 ))}
               </div>
@@ -335,6 +374,29 @@ export default function OrderDetailPage() {
         )}
       </SideDrawer>
 
+      {(declineFor || deleting) && (
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4">
+          <div className="cab-backdrop absolute inset-0 bg-slate-900/50" onClick={() => { if (!actionLoading) { setDeclineFor(null); setDeleting(false); } }} aria-hidden="true" />
+          <div role="dialog" aria-modal="true" aria-labelledby="small-confirm" className="relative bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl p-6 sm:p-7">
+            <h2 id="small-confirm" className="font-[family-name:var(--font-heading)] text-2xl font-bold text-[var(--dash-text)]">
+              {declineFor ? 'Відхилити відгук?' : 'Видалити завдання?'}
+            </h2>
+            <p className="mt-3 text-[15px] leading-[22px] text-[var(--dash-text)]">
+              {declineFor
+                ? `${shortName(declineFor.client_name)} отримає повідомлення, а відгук зникне зі списку.`
+                : 'Завдання зникне з біржі, а експерти більше не зможуть на нього відгукнутися.'}
+            </p>
+            <div className="mt-6 flex flex-col-reverse sm:flex-row gap-3">
+              <button type="button" disabled={actionLoading} onClick={() => { setDeclineFor(null); setDeleting(false); }} className="cab-btn cab-btn-soft w-full sm:w-auto sm:flex-1">Залишити</button>
+              <button type="button" disabled={actionLoading} onClick={() => (declineFor ? declineOffer(declineFor) : deleteTask())}
+                className="cab-btn w-full sm:w-auto sm:flex-1 bg-red-600 text-white hover:bg-red-700">
+                {declineFor ? 'Відхилити відгук' : 'Видалити завдання'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirm && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
           <div className="cab-backdrop absolute inset-0 bg-slate-900/50" onClick={() => !actionLoading && setConfirm(null)} aria-hidden="true" />
@@ -346,8 +408,13 @@ export default function OrderDetailPage() {
             <dl className="mt-4 rounded-2xl bg-slate-50 p-4 grid grid-cols-[1fr_auto] gap-y-1.5 text-[15px]">
               <dt className="text-[var(--dash-text-muted)]">Ціна експерта</dt>
               <dd className="text-right text-[var(--dash-text)]">{listedPrice(confirm) ? uah(listedPrice(confirm)!) : '—'}</dd>
-              <dt className="text-[var(--dash-text-muted)]">Комісія сервісу</dt>
-              <dd className="text-right text-[var(--dash-text)]">{confirm.customer_price && listedPrice(confirm) ? uah(confirm.customer_price - listedPrice(confirm)!) : '—'}</dd>
+              <dt className="text-[var(--dash-text-muted)]">Комісія сервісу{confirm.price_note === 'discount' ? ' зі знижкою' : ''}</dt>
+              <dd className="text-right text-[var(--dash-text)]">{confirm.customer_price && listedPrice(confirm) ? uah(Math.max(0, confirm.customer_price - listedPrice(confirm)!)) : '—'}</dd>
+              {confirm.price_note === 'bonus' && confirm.customer_price_full ? (
+                <dd className="col-span-2 mt-1 rounded-xl bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800">
+                  Перше завдання — без комісії сервісу. Звичайна ціна: <s>{uah(confirm.customer_price_full)}</s>
+                </dd>
+              ) : null}
               <dt className="pt-2 mt-1 border-t border-[var(--dash-border)] font-semibold text-[var(--dash-text)]">До сплати</dt>
               <dd className="pt-2 mt-1 border-t border-[var(--dash-border)] text-right font-[family-name:var(--font-heading)] text-2xl font-bold text-[var(--dash-text)]">{confirm.customer_price ? uah(confirm.customer_price) : '—'}</dd>
             </dl>

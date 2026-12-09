@@ -43,7 +43,11 @@ export interface Offer {
   question: string | null;
   price_one: string | number | null;
   price_two: string | number | null;
+  /** What this customer pays (their first-order bonus or discount applied). */
   customer_price: number | null;
+  /** The standard price, to show what the bonus or discount saves. */
+  customer_price_full?: number | null;
+  price_note?: 'bonus' | 'discount' | null;
   is_recommended: boolean;
   state: boolean;
   state_refuse: boolean;

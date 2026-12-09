@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { listedPrice, plural, shortName, uah, type Offer } from '@/lib/cabinet';
 import { ExpertAvatar, OnTimeBadge, SafeDeal, VerifiedBadge } from './ExpertBits';
 
@@ -10,9 +11,12 @@ interface OfferCardProps {
   onChoose: () => void;
   onChat: () => void;
   onProfile: () => void;
+  /** Customer only: decline the offer, as "Відмовитись" in the bot. */
+  onDecline?: () => void;
 }
 
-export default function OfferCard({ offer, canChoose, onChoose, onChat, onProfile }: OfferCardProps) {
+export default function OfferCard({ offer, canChoose, onChoose, onChat, onProfile, onDecline }: OfferCardProps) {
+  const [menu, setMenu] = useState(false);
   const s = offer.expert;
   const name = shortName(offer.client_name || 'Експерт');
   const unread = offer.chat?.unread ?? 0;
@@ -33,7 +37,23 @@ export default function OfferCard({ offer, canChoose, onChoose, onChat, onProfil
         </span>
       )}
 
-      <div className="flex gap-4">
+      {onDecline && (
+        <div className="absolute top-3 right-3">
+          <button type="button" onClick={() => setMenu(v => !v)} onBlur={() => setTimeout(() => setMenu(false), 150)}
+            aria-haspopup="menu" aria-expanded={menu} aria-label="Ще дії з відгуком"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--dash-text-muted)] hover:bg-slate-100">
+            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
+          </button>
+          {menu && (
+            <div role="menu" className="absolute right-0 mt-1 w-52 rounded-xl bg-white shadow-xl border border-[var(--dash-border)] py-1 z-20">
+              <button type="button" role="menuitem" onMouseDown={e => e.preventDefault()} onClick={() => { setMenu(false); onProfile(); }} className="w-full text-left px-4 py-2.5 text-sm text-[var(--dash-text)] hover:bg-slate-50">Профіль експерта</button>
+              <button type="button" role="menuitem" onMouseDown={e => e.preventDefault()} onClick={() => { setMenu(false); onDecline(); }} className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50">Не цікавить, відхилити</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className={`flex gap-4 ${onDecline ? 'pr-8' : ''}`}>
         <button type="button" onClick={onProfile} className="rounded-full focus-visible:outline-2 focus-visible:outline-[var(--color-brand-500)]" aria-label={`Профіль ${name}`}>
           <ExpertAvatar name={offer.client_name || 'Експерт'} stats={s} />
         </button>

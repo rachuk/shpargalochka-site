@@ -388,6 +388,11 @@ h1, h2, h3, h4, h5, h6 {
 .cab-btn-outline:hover:not(:disabled) { background: var(--dash-accent-bg); }
 .cab-btn-soft { background: var(--dash-accent-bg); color: var(--dash-accent-hover); }
 .cab-btn-soft:hover:not(:disabled) { background: var(--color-brand-100); }
+.cab-input { height: 48px; border-radius: 12px; border: 1px solid transparent; background: #F8FAFC; padding: 0 1rem; font-size: 15px; color: var(--dash-text); transition: border-color .15s, background-color .15s; }
+.cab-input::placeholder { color: var(--dash-text-muted); }
+.cab-input:focus { outline: none; background: #fff; border-color: var(--dash-accent); }
+.cab-input[aria-invalid="true"] { border-color: #F87171; }
+.cab-input:disabled { opacity: .6; cursor: not-allowed; }
 .cab-chip { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--dash-border); font-size: 12px; color: var(--dash-text-muted); background: #fff; }
 }
 @keyframes cab-drawer-in { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }

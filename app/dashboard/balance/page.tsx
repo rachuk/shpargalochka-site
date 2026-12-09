@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
 import { uah } from '@/lib/cabinet';
@@ -16,12 +16,26 @@ interface LedgerItem {
   withdrawal: number;
 }
 
+interface PendingWithdrawal {
+  id: number;
+  amount: number;
+  net_amount: number;
+  created_at: string;
+}
+
 interface Ledger {
   available: number;
   held: number;
   pending_withdrawal: number;
   history: LedgerItem[];
+  requisites: string;
+  withdrawals: PendingWithdrawal[];
 }
+
+const MIN_OUT = 100;
+const MAX_OUT = 10000;
+/** Share of a withdrawal that reaches the card (commissions.amount_two in the bot). */
+const OUT_RATE = 0.95;
 
 function when(iso: string) {
   const d = new Date(iso);
@@ -36,6 +50,9 @@ function note(i: LedgerItem): string {
     case 'settle': return 'Оплату передано експерту';
     case 'refund': return i.available > 0 ? 'Кошти повернуто на баланс' : 'Перерахунок за завданням';
     case 'topup': return 'Оплата карткою через LiqPay';
+    case 'withdraw': return 'Кошти чекають на переказ на картку';
+    case 'payout': return 'Гроші надіслано на картку';
+    case 'referral': return 'Частка комісії за запрошеного користувача';
     default: return '';
   }
 }
@@ -50,13 +67,112 @@ function Amount({ value, muted }: { value: number; muted?: boolean }) {
   );
 }
 
+/** Card details and the withdrawal form, as "Реквізити" and "Вивести" in the bot. */
+function Withdraw({ data, onDone }: { data: Ledger; onDone: (msg: string) => void }) {
+  const [editReq, setEditReq] = useState(!data.requisites);
+  const [req, setReq] = useState(data.requisites);
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const value = Number(amount.replace(',', '.'));
+  const max = Math.min(MAX_OUT, Math.floor(data.available));
+  const invalid = !amount ? '' : !Number.isFinite(value) || value < MIN_OUT ? `Мінімум — ${uah(MIN_OUT)}`
+    : value > MAX_OUT ? `Максимум за одну заявку — ${uah(MAX_OUT)}`
+    : value > data.available ? 'Це більше, ніж є на балансі' : '';
+  const canSend = !!amount && !invalid && !editReq && !!data.requisites && !busy;
+
+  async function saveReq() {
+    setBusy(true);
+    setErr('');
+    try {
+      await fetchAuth('/clients/requisites/', { method: 'POST', body: JSON.stringify({ value: req.trim() }) });
+      setEditReq(false);
+      onDone('');
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : 'Не вдалося зберегти реквізити');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function send() {
+    setBusy(true);
+    setErr('');
+    try {
+      const r = await fetchAuth<{ withdrawal_id: number; net_amount: number }>('/clients/withdraw/', { method: 'POST', body: JSON.stringify({ amount: value }) });
+      setAmount('');
+      onDone(`Заявку №${r?.withdrawal_id} створено. ${uah(r?.net_amount ?? 0)} надійдуть на картку протягом двох робочих днів.`);
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : 'Не вдалося створити заявку');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="cab-card p-6 sm:p-7" aria-labelledby="withdraw-h">
+      <h2 id="withdraw-h" className="font-semibold text-lg text-[var(--dash-text)]">Виведення на картку</h2>
+      <p className="mt-1 text-[14px] leading-[20px] text-[var(--dash-text-muted)]">
+        Від {uah(MIN_OUT)} до {uah(MAX_OUT)} за заявку. Платіжна система утримує 5%, гроші надходять протягом двох робочих днів.
+      </p>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <div className="min-w-0">
+          <label htmlFor="req" className="block text-sm font-semibold text-[var(--dash-text)]">Реквізити</label>
+          {editReq ? (
+            <>
+              <input id="req" value={req} onChange={e => setReq(e.target.value)} maxLength={255} autoComplete="off"
+                placeholder="Шевченко Тарас, 5375 4141 0000 0000"
+                className="cab-input mt-2 w-full" />
+              <p className="mt-1.5 text-[13px] text-[var(--dash-text-muted)]">ПІБ власника та номер картки українського банку</p>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={saveReq} disabled={busy || req.trim().length < 5} className="cab-btn cab-btn-primary">Зберегти</button>
+                {data.requisites && <button type="button" onClick={() => { setReq(data.requisites); setEditReq(false); }} className="cab-btn cab-btn-soft">Скасувати</button>}
+              </div>
+            </>
+          ) : (
+            <div className="mt-2 flex items-center gap-3 rounded-xl bg-slate-50 px-4 py-3">
+              <p className="min-w-0 flex-1 truncate text-[15px] text-[var(--dash-text)]">{data.requisites}</p>
+              <button type="button" onClick={() => setEditReq(true)} className="shrink-0 text-sm font-semibold text-[var(--dash-accent)] hover:underline">Змінити</button>
+            </div>
+          )}
+        </div>
+
+        <div className="min-w-0">
+          <label htmlFor="out" className="block text-sm font-semibold text-[var(--dash-text)]">Сума, ₴</label>
+          <div className="mt-2 flex gap-2">
+            <input id="out" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value.replace(/[^0-9.,]/g, ''))}
+              placeholder={max >= MIN_OUT ? `до ${max}` : `від ${MIN_OUT}`} aria-invalid={!!invalid} aria-describedby="out-hint"
+              className="cab-input w-full min-w-0" disabled={data.available < MIN_OUT} />
+            {max >= MIN_OUT && (
+              <button type="button" onClick={() => setAmount(String(max))} className="cab-btn cab-btn-soft shrink-0">Усе</button>
+            )}
+          </div>
+          <p id="out-hint" className={`mt-1.5 text-[13px] ${invalid ? 'text-red-600' : 'text-[var(--dash-text-muted)]'}`}>
+            {data.available < MIN_OUT ? `Вивести можна від ${uah(MIN_OUT)} на балансі`
+              : invalid || (value >= MIN_OUT ? `На картку надійде ${uah(Math.floor(value * OUT_RATE))}` : 'Комісія 5% вираховується із суми')}
+          </p>
+          <button type="button" onClick={send} disabled={!canSend} className="cab-btn cab-btn-primary mt-3 w-full sm:w-auto">
+            {busy ? 'Створюємо заявку…' : 'Вивести'}
+          </button>
+          {!data.requisites && <p className="mt-2 text-[13px] text-[var(--dash-text-muted)]">Спершу збережіть реквізити.</p>}
+        </div>
+      </div>
+      {err && <p role="alert" className="mt-4 rounded-xl bg-red-50 text-red-700 text-sm p-3">{err}</p>}
+    </section>
+  );
+}
+
 export default function BalancePage() {
   const [data, setData] = useState<Ledger | null>(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
-  useEffect(() => {
-    fetchAuth<Ledger>('/clients/ledger/?limit=100').then(setData).catch(e => setError(e.message));
+  const load = useCallback(() => {
+    fetchAuth<Ledger>('/clients/ledger/?limit=100').then(d => d && setData(d)).catch(e => setError(e.message));
   }, []);
+  useEffect(load, [load]);
 
   return (
     <div className="space-y-6">
@@ -68,8 +184,7 @@ export default function BalancePage() {
           <p className="text-[15px] text-[var(--dash-text-muted)]">Доступний баланс</p>
           <p className="mt-1 font-[family-name:var(--font-heading)] text-[44px] leading-[52px] font-bold text-[var(--dash-text)]">{data ? uah(data.available) : '—'}</p>
           <p className="mt-3 text-[14px] leading-[20px] text-[var(--dash-text-muted)] max-w-md">
-            Ці кошти автоматично підуть на оплату наступного завдання. Щоб повернути їх на картку, напишіть у{' '}
-            <a href="https://t.me/Shpargalochka_bot" target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--dash-accent)] hover:underline">підтримку</a>.
+            Ці кошти підуть на оплату наступного завдання. Якщо вони вам не потрібні, виведіть їх на картку нижче.
           </p>
         </section>
         <section className="cab-card p-6 sm:p-7">
@@ -78,11 +193,31 @@ export default function BalancePage() {
           <p className="mt-3 text-[14px] leading-[20px] text-[var(--dash-text-muted)]">
             Оплата активних завдань. Експерт отримає її лише після того, як ви приймете роботу; якщо робота не підійде — кошти повернуться.
           </p>
-          {data && data.pending_withdrawal > 0 && (
-            <p className="mt-3 text-[14px] text-[var(--dash-text)]">На виведенні: <strong>{uah(data.pending_withdrawal)}</strong></p>
-          )}
         </section>
       </div>
+
+      {notice && <p role="status" className="rounded-xl bg-emerald-50 text-emerald-800 text-[15px] p-4">{notice}</p>}
+      {data && <Withdraw key={data.requisites} data={data} onDone={msg => { setNotice(msg); load(); }} />}
+
+      {data && data.withdrawals?.length > 0 && (
+        <section className="cab-card overflow-hidden" aria-labelledby="pending-h">
+          <h2 id="pending-h" className="px-6 pt-6 pb-4 font-semibold text-lg text-[var(--dash-text)]">Заявки на виведення</h2>
+          <ul className="divide-y divide-[var(--dash-border)]">
+            {data.withdrawals.map(w => (
+              <li key={w.id} className="px-6 py-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-medium text-[var(--dash-text)]">Заявка №{w.id}</p>
+                  <p className="text-[13px] text-[var(--dash-text-muted)]">{when(w.created_at)} · обробляється до двох робочих днів</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[15px] font-semibold tabular-nums text-[var(--dash-text)]">{uah(w.net_amount)}</p>
+                  <p className="text-[13px] text-[var(--dash-text-muted)]">з {uah(w.amount)} балансу</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="cab-card overflow-hidden">
         <h2 className="px-6 pt-6 pb-4 font-semibold text-lg text-[var(--dash-text)]">Історія операцій</h2>

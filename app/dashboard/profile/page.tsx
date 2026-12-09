@@ -69,7 +69,6 @@ export default function ProfilePage() {
             {user.login ? `@${user.login} · ` : ''}{user.is_executor ? 'Замовник і виконавець' : 'Замовник'}
           </p>
         </div>
-        <Link href="/dashboard/balance" className="ml-auto cab-btn cab-btn-soft hidden sm:inline-flex">Баланс</Link>
       </section>
 
       <form onSubmit={save} className="cab-card p-6 sm:p-7 space-y-6">
@@ -96,6 +95,27 @@ export default function ProfilePage() {
           {message && <p role="status" className={`text-sm ${message.ok ? 'text-emerald-700' : 'text-red-600'}`}>{message.text}</p>}
         </div>
       </form>
+
+      <section className="grid gap-4 sm:grid-cols-2">
+        <Link href="/dashboard/balance" className="cab-card cab-card-hover p-5 flex items-center gap-4 no-underline">
+          <span className="w-11 h-11 rounded-full bg-[var(--dash-accent-bg)] text-[var(--dash-accent)] flex items-center justify-center shrink-0">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M3 7.5A2.5 2.5 0 015.5 5h13A2.5 2.5 0 0121 7.5v9a2.5 2.5 0 01-2.5 2.5h-13A2.5 2.5 0 013 16.5v-9zM16 12h2" /></svg>
+          </span>
+          <span className="min-w-0">
+            <span className="block font-semibold text-[var(--dash-text)]">Баланс і виведення</span>
+            <span className="block text-[13px] text-[var(--dash-text-muted)]">Історія оплат, реквізити картки</span>
+          </span>
+        </Link>
+        <Link href="/dashboard/referral" className="cab-card cab-card-hover p-5 flex items-center gap-4 no-underline">
+          <span className="w-11 h-11 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M18 7.5v3m0 0v3m0-3h3m-3 0h-3M12.75 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zM3 19.235v-.11a6.375 6.375 0 0112.75 0v.109A12.318 12.318 0 019.374 21C7.043 21 4.862 20.355 3 19.235z" /></svg>
+          </span>
+          <span className="min-w-0">
+            <span className="block font-semibold text-[var(--dash-text)]">Запросити друзів</span>
+            <span className="block text-[13px] text-[var(--dash-text-muted)]">25% комісії з кожної їхньої угоди</span>
+          </span>
+        </Link>
+      </section>
 
       <section className="cab-card p-6 sm:p-7">
         <h2 className="font-semibold text-lg text-[var(--dash-text)]">Сповіщення</h2>
