@@ -1,14 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
 import { useAuth } from '@/providers/AuthProvider';
 import { Chat } from '@/components/chat/Chat';
 import TaskStatusBadge from '@/components/dashboard/TaskStatusBadge';
-import BidCard, { type BidData } from '@/components/dashboard/BidCard';
-import SlideOver from '@/components/dashboard/SlideOver';
+import OfferCard from '@/components/cabinet/OfferCard';
+import SideDrawer from '@/components/cabinet/SideDrawer';
+import ExpertProfile, { profileForOffer } from '@/components/cabinet/ExpertProfile';
+import CandidatesChat from '@/components/cabinet/CandidatesChat';
+import {
+  isOpenOffer, listedPrice, plural, shortName, sortOffers, uah, SORT_LABELS,
+  type Offer, type OfferSort,
+} from '@/lib/cabinet';
 
 interface TaskFile { id: number; file: string; name: string; }
 
@@ -17,63 +23,91 @@ interface Task {
   subject: string;
   more: string;
   status: string;
+  /** Stored status; `status` folds moderation, draft and published into 'active'. */
+  raw_status?: string;
+  subject_name?: string | null;
   deadline: string | null;
   price: string | null;
-  price_one: string | null;
   work_type?: string;
   files: TaskFile[];
   executor_name: string | null;
   executor_id: number | null;
-  client_name: string | null;
   client_id: number | null;
   date_add: string;
 }
 
-interface Bid {
-  id: number;
-  executor_id: number;
-  client_name: string;
-  price_one: string | number | null;
-  question: string;
-  date_add: string;
-  executor_rating?: number;
-  executor_reviews_count?: number;
-  executor_avatar?: string | null;
-  completed_tasks?: number;
+type Drawer = { kind: 'profile' | 'chat'; offerId: number } | null;
+
+const OFFERS_REFRESH_MS = 30000;
+
+function Icon({ d }: { d: string }) {
+  return (
+    <svg className="w-5 h-5 shrink-0 text-[var(--dash-accent)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+      <path d={d} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function deadlineText(iso: string) {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })} о ${d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const justCreated = useSearchParams().get('created') === '1';
   const { user } = useAuth();
-  const router = useRouter();
   const [task, setTask] = useState<Task | null>(null);
-  const [bids, setBids] = useState<Bid[]>([]);
+  const [offers, setOffers] = useState<Offer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
-  const [paymentUrl, setPaymentUrl] = useState('');
-  const [chatBid, setChatBid] = useState<Bid | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [tipsOpen, setTipsOpen] = useState(false);
+  const [sort, setSort] = useState<OfferSort>('new');
+  const [drawer, setDrawer] = useState<Drawer>(null);
+  const [confirm, setConfirm] = useState<Offer | null>(null);
+  const [paymentUrl, setPaymentUrl] = useState('');
+
+  const rawStatus = task?.raw_status ?? (task?.status === 'active' ? 'published' : task?.status);
+  const isSelecting = task?.status === 'active' && rawStatus === 'published';
+  const inModeration = rawStatus === 'moderation' || rawStatus === 'draft';
+  const isCustomer = !!task && task.client_id === user?.id;
+
+  const loadOffers = useCallback(
+    () => fetchAuth<Offer[]>(`/feedbacks/?task_id=${id}`).then(list => setOffers(list.filter(isOpenOffer))),
+    [id],
+  );
 
   useEffect(() => {
     setLoading(true);
     fetchAuth<Task>(`/tasks/${id}/`)
-      .then(t => {
-        setTask(t);
-        if (t.status === 'active' || t.status === 'published') {
-          return fetchAuth<Bid[]>(`/feedbacks/?task_id=${id}`).then(setBids).catch(() => {});
-        }
-      })
+      .then(t => { setTask(t); if (t.status === 'active' && (t.raw_status ?? 'published') === 'published') return loadOffers(); })
       .catch(e => setError(e.message))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, loadOffers]);
+
+  // New offers keep arriving while the customer is choosing.
+  useEffect(() => {
+    if (!isSelecting) return;
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') loadOffers().catch(() => {}); }, OFFERS_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [isSelecting, loadOffers]);
+
+  const sorted = useMemo(() => sortOffers(offers, sort), [offers, sort]);
+  const drawerOffer = drawer ? offers.find(o => o.id === drawer.offerId) ?? null : null;
+  const totalUnread = offers.reduce((n, o) => n + (o.chat?.unread ?? 0), 0);
+
+  const markRead = useCallback((offerId: number) => {
+    setOffers(prev => prev.map(o => (o.id === offerId && o.chat ? { ...o, chat: { ...o.chat, unread: 0 } } : o)));
+  }, []);
+  const closeDrawer = useCallback(() => setDrawer(null), []);
 
   async function handleAction(endpoint: string) {
     setActionLoading(true);
     try {
       await fetchAuth(`/tasks/${id}/${endpoint}/`, { method: 'POST' });
-      const updated = await fetchAuth<Task>(`/tasks/${id}/`);
-      setTask(updated);
+      setTask(await fetchAuth<Task>(`/tasks/${id}/`));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Помилка');
     } finally {
@@ -81,23 +115,26 @@ export default function OrderDetailPage() {
     }
   }
 
-  async function handleAcceptBid(bid: BidData) {
+  async function payForOffer(offer: Offer) {
     setActionLoading(true);
     setError('');
     try {
-      await fetchAuth(`/feedbacks/${bid.id}/accept/`, { method: 'POST' });
-      const updated = await fetchAuth<Task>(`/tasks/${id}/`);
-      setTask(updated);
-    } catch (e: any) {
-      if (e.message?.includes('402') || e.message?.includes('Недостатньо')) {
+      await fetchAuth(`/feedbacks/${offer.id}/accept/`, { method: 'POST' });
+      setConfirm(null);
+      setDrawer(null);
+      setTask(await fetchAuth<Task>(`/tasks/${id}/`));
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : '';
+      if (message.includes('402') || message.includes('Недостатньо')) {
         try {
-          const payRes = await fetchAuth<{ payment_url: string }>(`/feedbacks/${bid.id}/payment/`, { method: 'POST' });
-          setPaymentUrl(payRes.payment_url);
-        } catch (pe: any) {
-          setError(pe.message || 'Помилка оплати');
+          const pay = await fetchAuth<{ payment_url: string }>(`/feedbacks/${offer.id}/payment/`, { method: 'POST' });
+          setPaymentUrl(pay.payment_url);
+          window.location.href = pay.payment_url;
+        } catch (pe: unknown) {
+          setError(pe instanceof Error ? pe.message : 'Помилка оплати');
         }
       } else {
-        setError(e.message || 'Помилка');
+        setError(message || 'Помилка');
       }
     } finally {
       setActionLoading(false);
@@ -114,228 +151,244 @@ export default function OrderDetailPage() {
 
   if (error && !task) {
     return (
-      <div className="space-y-4 animate-slide-up">
+      <div className="space-y-4">
         <div className="rounded-2xl p-5 border border-red-200 bg-red-50 text-red-700 text-sm">{error}</div>
-        <Link href="/dashboard/orders" className="text-sm text-[var(--dash-accent)] hover:underline">← Назад</Link>
+        <Link href="/dashboard/orders" className="text-sm text-[var(--dash-accent)] hover:underline">← Мої завдання</Link>
       </div>
     );
   }
-
   if (!task) return null;
 
-  const isTaskCustomer = task.client_id === user?.id;
-  const isTaskExecutor = task.executor_id === user?.id;
   const showChat = task.executor_name && (task.status === 'in_progress' || task.status === 'review');
-  const isSelecting = task.status === 'active' || task.status === 'published';
-
-  const bidCards: BidData[] = bids.map(b => ({
-    id: b.id,
-    executor_name: b.client_name,
-    executor_rating: b.executor_rating || null,
-    executor_reviews_count: b.executor_reviews_count,
-    executor_avatar: b.executor_avatar,
-    price_one: typeof b.price_one === 'string' ? Number(b.price_one) : b.price_one,
-    question: b.question,
-    date_add: b.date_add,
-    completed_tasks: b.completed_tasks,
-  }));
+  // Like the bot: an amount on the button only when the balance covers it; a card payment
+  // gets the payment-system fee added on LiqPay's side.
+  const paysFromBalance = !!confirm?.customer_price && Number(user?.balance ?? 0) >= confirm.customer_price;
 
   return (
-    <div className="animate-slide-up">
-      {/* Header */}
-      <div className="flex items-center gap-2 text-sm text-[var(--dash-text-muted)] mb-5">
-        <Link href="/dashboard/orders" className="hover:text-[var(--dash-accent)] transition-colors">Мої завдання</Link>
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
-        <span className="text-[var(--dash-text)] font-medium">#{task.id}</span>
-      </div>
-
-      {error && <div className="rounded-2xl p-4 border border-red-200 bg-red-50 text-red-700 text-sm mb-5">{error}</div>}
-
-      {/* Task header card */}
-      <div className="bg-white rounded-2xl border border-[var(--dash-border)] p-5 mb-5">
-        <div className="flex items-start justify-between gap-4 mb-3">
+    <div>
+      {/* Order header */}
+      <div className="cab-card mb-6">
+        <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 mb-2">
-              <TaskStatusBadge status={task.status} />
-              {task.work_type && <span className="text-xs text-[var(--dash-text-muted)]">{task.work_type}</span>}
-            </div>
-            <h1 className="text-lg font-bold text-[var(--dash-text)]">{task.subject}</h1>
-          </div>
-          <button onClick={() => setDetailsOpen(!detailsOpen)}
-            className="text-sm text-[var(--dash-accent)] font-medium shrink-0">
-            {detailsOpen ? 'Сховати' : 'Деталі'}
-          </button>
-        </div>
-
-        {/* Quick info row */}
-        <div className="flex flex-wrap items-center gap-4 text-sm text-[var(--dash-text-muted)]">
-          {task.deadline && (
-            <span className="flex items-center gap-1.5">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>
-              до {new Date(task.deadline).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' })}
-            </span>
-          )}
-          {task.price && (
-            <span className="font-semibold text-[var(--dash-text)]">{task.price} ₴</span>
-          )}
-          {task.executor_name && (
-            <span className="flex items-center gap-1.5">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0" /></svg>
-              {task.executor_name}
-            </span>
-          )}
-        </div>
-
-        {/* Collapsible details */}
-        {detailsOpen && (
-          <div className="mt-4 pt-4 border-t border-[var(--dash-border)] space-y-4 animate-slide-up">
-            {task.more && (
-              <div className="rounded-xl bg-gray-50 p-4">
-                <p className="text-sm text-[var(--dash-text)] whitespace-pre-wrap leading-relaxed">{task.more}</p>
-              </div>
-            )}
-            {task.files && task.files.length > 0 && (
-              <div>
-                <p className="text-xs font-medium text-[var(--dash-text-muted)] uppercase mb-2">Файли ({task.files.length})</p>
-                <div className="flex flex-wrap gap-2">
-                  {task.files.map(f => (
-                    <a key={f.id} href={f.file} target="_blank" rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-[var(--dash-border)] px-3 py-1.5 text-sm text-[var(--dash-text)] hover:border-[var(--dash-accent-light)] transition-colors">
-                      📄 {f.name}
-                    </a>
-                  ))}
-                </div>
-              </div>
-            )}
-            <p className="text-xs text-[var(--dash-text-muted)]">
-              Створено {new Date(task.date_add).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' })}
+            <nav className="text-[13px] text-[var(--dash-text-muted)] mb-1" aria-label="Навігація">
+              <Link href="/dashboard/orders" className="hover:text-[var(--dash-accent)]">Мої завдання</Link>
+              <span className="mx-1.5">/</span>
+              <span>№{task.id}</span>
+            </nav>
+            <h1 className="font-[family-name:var(--font-heading)] text-xl sm:text-2xl font-bold text-[var(--dash-text)] line-clamp-2 sm:line-clamp-1">{task.subject}</h1>
+            <p className="text-[13px] text-[var(--dash-text-muted)] mt-1">
+              {[task.deadline && `Здати до ${deadlineText(task.deadline)}`, task.work_type, task.subject_name].filter(Boolean).join(' · ')}
             </p>
           </div>
-        )}
-      </div>
-
-      {/* Action buttons */}
-      {isTaskCustomer && task.status === 'review' && (
-        <div className="bg-white rounded-2xl border border-[var(--dash-border)] p-5 mb-5">
-          <p className="text-sm font-medium text-[var(--dash-text)] mb-3">Робота здана на перевірку</p>
-          <div className="flex flex-wrap gap-3">
-            <button onClick={() => handleAction('accept_task')} disabled={actionLoading}
-              className="px-5 py-2.5 rounded-full bg-[var(--dash-success)] hover:bg-emerald-600 text-white font-semibold text-sm transition-colors">
-              Прийняти роботу
-            </button>
-            <button onClick={() => handleAction('revision_task')} disabled={actionLoading}
-              className="px-5 py-2.5 rounded-full border border-amber-200 text-amber-700 hover:bg-amber-50 font-semibold text-sm transition-colors">
-              На доопрацювання
-            </button>
-          </div>
-          <p className="text-xs text-[var(--dash-text-muted)] mt-3">Якщо потрібні правки — експерт доопрацює безкоштовно</p>
-        </div>
-      )}
-
-      {isTaskExecutor && task.status === 'in_progress' && (
-        <div className="bg-white rounded-2xl border border-[var(--dash-border)] p-5 mb-5">
-          <button onClick={() => handleAction('finish_task')} disabled={actionLoading}
-            className="px-5 py-2.5 rounded-full bg-[var(--dash-accent)] hover:bg-[var(--dash-accent-hover)] text-white font-semibold text-sm transition-colors">
-            Здати роботу
+          <div className="flex items-center gap-3 sm:contents">
+          <TaskStatusBadge status={inModeration || rawStatus === 'rejected' ? rawStatus! : task.status} />
+          <button type="button" onClick={() => setDetailsOpen(v => !v)} aria-expanded={detailsOpen}
+            className="cab-btn cab-btn-outline ml-auto sm:ml-0">
+            Деталі завдання
+            <svg className={`w-4 h-4 transition-transform ${detailsOpen ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
-        </div>
-      )}
-
-      <div className={`grid gap-6 ${showChat ? 'lg:grid-cols-[1fr,400px]' : ''}`}>
-        <div className="space-y-5">
-          {/* Bids section */}
-          {isSelecting && (
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-bold text-[var(--dash-text)]">
-                  Обери експерта
-                  {bids.length > 0 && <span className="ml-2 text-sm font-normal text-[var(--dash-text-muted)]">({bids.length} відгуків)</span>}
-                </h2>
-              </div>
-
-              {bids.length === 0 ? (
-                <div className="bg-white rounded-2xl border border-[var(--dash-border)] p-8 text-center">
-                  <div className="w-16 h-16 rounded-full bg-[var(--dash-accent-bg)] flex items-center justify-center mx-auto mb-4">
-                    <svg className="w-8 h-8 text-[var(--dash-accent)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                  </div>
-                  <h3 className="font-bold text-[var(--dash-text)] mb-1">Очікуємо відгуків від експертів</h3>
-                  <p className="text-sm text-[var(--dash-text-muted)] mb-4 max-w-sm mx-auto">Зазвичай перші відгуки надходять протягом 5 хвилин</p>
-                  <div className="flex justify-center gap-4 text-xs text-[var(--dash-text-muted)]">
-                    <span className="flex items-center gap-1"><span className="text-base">🛡️</span> Безпечна угода</span>
-                    <span className="flex items-center gap-1"><span className="text-base">✅</span> Гарантія якості</span>
-                    <span className="flex items-center gap-1"><span className="text-base">♻️</span> Безкоштовні правки</span>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {bidCards.map(bid => (
-                    <BidCard
-                      key={bid.id}
-                      bid={bid}
-                      onAccept={isTaskCustomer ? () => handleAcceptBid(bid) : undefined}
-                      onChat={() => setChatBid(bids.find(b => b.id === bid.id) || null)}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Chat sidebar for in-progress tasks */}
-        {showChat && (
-          <div className="lg:sticky lg:top-20 lg:self-start">
-            <Chat taskId={Number(id)} className="h-[calc(100vh-120px)] lg:h-[calc(100vh-100px)]" />
           </div>
-        )}
-      </div>
+        </div>
 
-      {/* Chat SlideOver for bids */}
-      <SlideOver
-        open={!!chatBid}
-        onClose={() => setChatBid(null)}
-        title={chatBid ? `Чат з ${chatBid.client_name}` : ''}
-      >
-        {chatBid && (
-          <div className="p-4">
-            <div className="flex items-center gap-3 mb-4 p-3 bg-[var(--dash-accent-bg)] rounded-xl">
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-[var(--dash-text)]">{chatBid.client_name}</p>
-                {chatBid.price_one && (
-                  <p className="text-xs text-[var(--dash-accent)] font-medium">{chatBid.price_one} ₴</p>
+        {detailsOpen && (
+          <div className="px-5 sm:px-6 pb-6">
+            <div className="rounded-[var(--cab-card-radius)] border border-[var(--dash-border)] p-5 sm:p-6 grid gap-6 lg:grid-cols-[320px_1fr]">
+              <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm content-start">
+                <dt className="text-[var(--dash-text-muted)]">Тип роботи</dt><dd className="text-[var(--dash-text)]">{task.work_type || '—'}</dd>
+                <dt className="text-[var(--dash-text-muted)]">Предмет</dt><dd className="text-[var(--dash-text)]">{task.subject_name || '—'}</dd>
+                <dt className="text-[var(--dash-text-muted)]">Здати до</dt><dd className="text-[var(--dash-text)]">{task.deadline ? deadlineText(task.deadline) : '—'}</dd>
+                <dt className="text-[var(--dash-text-muted)]">Бюджет</dt><dd className="text-[var(--dash-text)]">{task.price ? uah(Number(task.price)) : 'Договірний'}</dd>
+                <dt className="text-[var(--dash-text-muted)]">Гарантія</dt><dd className="text-[var(--dash-text)]">10 днів після терміну здачі</dd>
+                <dt className="text-[var(--dash-text-muted)]">Створено</dt><dd className="text-[var(--dash-text)]">{new Date(task.date_add).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' })}</dd>
+                <dt className="text-[var(--dash-text-muted)]">ID</dt><dd className="text-[var(--dash-text)]">{task.id}</dd>
+              </dl>
+              <div className="space-y-4 min-w-0">
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--dash-text)] mb-1.5">Опис завдання</h2>
+                  <p className="text-[15px] leading-[22px] text-[var(--dash-text)] whitespace-pre-wrap">{task.more || 'Опису немає'}</p>
+                </div>
+                {task.files?.length > 0 && (
+                  <div>
+                    <h2 className="text-sm font-semibold text-[var(--dash-text)] mb-2">Файли · {task.files.length}</h2>
+                    <div className="flex flex-wrap gap-2">
+                      {task.files.map(f => (
+                        <a key={f.id} href={f.file} target="_blank" rel="noopener noreferrer" className="cab-chip !h-9 hover:border-[var(--dash-accent)] hover:text-[var(--dash-accent)]">📎 {f.name}</a>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
-              {isTaskCustomer && (
-                <button
-                  onClick={() => { handleAcceptBid(bidCards.find(b => b.id === chatBid.id) || chatBid as unknown as BidData); setChatBid(null); }}
-                  disabled={actionLoading}
-                  className="px-4 py-2 rounded-xl bg-[var(--dash-accent)] text-white text-xs font-semibold">
-                  Обрати
-                </button>
-              )}
             </div>
-            <Chat taskId={Number(id)} className="h-[60vh]" />
           </div>
         )}
-      </SlideOver>
+      </div>
 
-      {/* Payment modal */}
-      {paymentUrl && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setPaymentUrl('')}>
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-7 space-y-5" onClick={e => e.stopPropagation()}>
-            <div className="text-center">
-              <div className="text-4xl mb-3">💳</div>
-              <h3 className="text-lg font-bold text-[var(--dash-text)]">Оплата замовлення</h3>
-              <p className="text-sm text-[var(--dash-text-muted)] mt-1">Для підтвердження потрібно поповнити баланс</p>
+      <div>
+        {error && <div className="rounded-2xl p-4 border border-red-200 bg-red-50 text-red-700 text-sm mb-5">{error}</div>}
+
+        {inModeration && (
+          <div className="cab-card p-6 sm:p-8 mb-6 flex gap-5 items-start">
+            <span className="w-12 h-12 shrink-0 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center" aria-hidden="true">
+              <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" strokeLinecap="round" /></svg>
+            </span>
+            <div>
+              <h2 className="font-semibold text-lg text-[var(--dash-text)]">{justCreated ? 'Завдання створено і передано модератору' : 'Завдання на перевірці модератора'}</h2>
+              <p className="mt-1 text-[15px] leading-[22px] text-[var(--dash-text-muted)] max-w-2xl">
+                Зазвичай це кілька хвилин. Після публікації експерти почнуть надсилати відгуки — вони з’являться на цій сторінці, а ми повідомимо вас у Telegram.
+              </p>
             </div>
-            <a href={paymentUrl} target="_blank" rel="noopener noreferrer"
-              className="block w-full text-center py-3 rounded-xl bg-[var(--dash-success)] hover:bg-emerald-600 text-white font-semibold transition-colors">
-              Оплатити через LiqPay
-            </a>
-            <button onClick={() => setPaymentUrl('')}
-              className="w-full text-center text-sm text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]">
-              Скасувати
-            </button>
+          </div>
+        )}
+
+        {rawStatus === 'rejected' && (
+          <div className="cab-card p-6 sm:p-8 mb-6">
+            <h2 className="font-semibold text-lg text-[var(--dash-text)]">Модератор не пропустив завдання</h2>
+            <p className="mt-1 text-[15px] leading-[22px] text-[var(--dash-text-muted)] max-w-2xl">
+              Найчастіше причина — контакти в описі або завдання, яке не можна виконати на платформі. Створіть завдання заново або напишіть у підтримку.
+            </p>
+            <Link href="/dashboard/orders/new" className="cab-btn cab-btn-primary mt-4">Створити нове завдання</Link>
+          </div>
+        )}
+
+        {isCustomer && task.status === 'review' && (
+          <div className="cab-card p-5 sm:p-6 mb-6">
+            <p className="font-semibold text-[var(--dash-text)] mb-3">Робота здана на перевірку</p>
+            <div className="flex flex-wrap gap-3">
+              <button onClick={() => handleAction('accept_task')} disabled={actionLoading} className="cab-btn cab-btn-primary">Прийняти роботу</button>
+              <button onClick={() => handleAction('revision_task')} disabled={actionLoading} className="cab-btn cab-btn-outline">На доопрацювання</button>
+            </div>
+            <p className="text-[13px] text-[var(--dash-text-muted)] mt-3">Правки в межах завдання експерт робить безкоштовно.</p>
+          </div>
+        )}
+
+        {isSelecting && (
+          <section aria-labelledby="choose-heading">
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-3 mb-5">
+              <h2 id="choose-heading" className="font-[family-name:var(--font-heading)] text-[28px] sm:text-[32px] leading-10 font-bold text-[var(--dash-text)]">Оберіть експерта</h2>
+              <span className="text-[15px] text-[var(--dash-text-muted)] pb-1">
+                {offers.length} {plural(offers.length, 'відгук', 'відгуки', 'відгуків')}
+              </span>
+              <button type="button" onClick={() => setTipsOpen(v => !v)} aria-expanded={tipsOpen}
+                className="text-[15px] font-medium text-[var(--dash-accent)] hover:underline pb-1">
+                Як обрати експерта?
+              </button>
+              <div className="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-3 pb-0.5">
+                {totalUnread > 0 && (
+                  <button type="button" onClick={() => setDrawer({ kind: 'chat', offerId: sorted.find(o => o.chat?.unread)?.id ?? sorted[0].id })}
+                    className="cab-btn cab-btn-soft !h-10">
+                    Нові повідомлення <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--cab-unread)] text-white text-[11px] font-bold inline-flex items-center justify-center">{totalUnread}</span>
+                  </button>
+                )}
+                {offers.length > 1 && (
+                  <label className="flex items-center gap-2 text-sm text-[var(--dash-text-muted)]">
+                    <span className="sr-only sm:not-sr-only">Сортування</span>
+                    <select value={sort} onChange={e => setSort(e.target.value as OfferSort)}
+                      className="h-10 rounded-xl border border-[var(--dash-border)] bg-white px-3 text-sm font-medium text-[var(--dash-text)] focus:outline-none focus:border-[var(--dash-accent)]">
+                      {(Object.keys(SORT_LABELS) as OfferSort[]).map(k => <option key={k} value={k}>{SORT_LABELS[k]}</option>)}
+                    </select>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {tipsOpen && (
+              <div className="cab-card p-5 sm:p-6 mb-6 grid sm:grid-cols-3 gap-5 text-[14px] leading-[20px] text-[var(--dash-text)]">
+                <p><strong className="block mb-1">Подивіться на досвід</strong>Рейтинг, кількість робіт і частка зданих вчасно показують, наскільки експерт надійний.</p>
+                <p><strong className="block mb-1">Поспілкуйтеся до оплати</strong>Напишіть 2–3 кандидатам: хто відповідає швидко й по суті, той і працюватиме так само.</p>
+                <p><strong className="block mb-1">Гроші під захистом</strong>Оплата заморожується на платформі, і експерт отримає її лише після того, як ви приймете роботу.</p>
+              </div>
+            )}
+
+            {offers.length === 0 ? (
+              <div className="cab-card p-10 text-center">
+                <div className="w-16 h-16 rounded-full bg-[var(--dash-accent-bg)] flex items-center justify-center mx-auto mb-4">
+                  <svg className="w-8 h-8 text-[var(--dash-accent)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path d="M12 6v6h4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                </div>
+                <h3 className="font-semibold text-lg text-[var(--dash-text)] mb-1">Чекаємо на відгуки експертів</h3>
+                <p className="text-sm text-[var(--dash-text-muted)] max-w-sm mx-auto">Перші відгуки зазвичай приходять за кілька хвилин. Сторінка оновиться сама.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 pt-3">
+                {sorted.map(o => (
+                  <OfferCard
+                    key={o.id}
+                    offer={o}
+                    canChoose={isCustomer}
+                    onChoose={() => setConfirm(o)}
+                    onChat={() => setDrawer({ kind: 'chat', offerId: o.id })}
+                    onProfile={() => setDrawer({ kind: 'profile', offerId: o.id })}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {isCustomer && task.status === 'in_progress' && !showChat && (
+          <div className="cab-card p-6 text-sm text-[var(--dash-text)]">Експерт підтверджує початок роботи. Чат відкриється, щойно він погодиться.</div>
+        )}
+
+        {showChat && (
+          <div className="cab-card overflow-hidden">
+            <Chat taskId={Number(id)} className="h-[calc(100vh-260px)] min-h-[480px]" />
+          </div>
+        )}
+      </div>
+
+      <SideDrawer open={drawer?.kind === 'profile' && !!drawerOffer} onClose={closeDrawer}
+        label={drawerOffer ? `Профіль ${shortName(drawerOffer.client_name)}` : 'Профіль експерта'}>
+        {drawerOffer && (
+          <ExpertProfile {...profileForOffer(drawerOffer)} canChoose={isCustomer}
+            onChoose={() => setConfirm(drawerOffer)}
+            onChat={() => setDrawer({ kind: 'chat', offerId: drawerOffer.id })} />
+        )}
+      </SideDrawer>
+
+      <SideDrawer open={drawer?.kind === 'chat' && !!drawerOffer} onClose={closeDrawer} label="Чати з кандидатами" width={1100}>
+        {drawerOffer && (
+          <CandidatesChat offers={sorted} activeId={drawerOffer.id} canChoose={isCustomer}
+            onSelect={o => setDrawer({ kind: 'chat', offerId: o.id })}
+            onChoose={o => setConfirm(o)}
+            onProfile={o => setDrawer({ kind: 'profile', offerId: o.id })}
+            onRead={markRead} />
+        )}
+      </SideDrawer>
+
+      {confirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div className="cab-backdrop absolute inset-0 bg-slate-900/50" onClick={() => !actionLoading && setConfirm(null)} aria-hidden="true" />
+          <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="relative bg-white rounded-3xl shadow-2xl w-full max-w-md p-7">
+            <h2 id="confirm-title" className="font-[family-name:var(--font-heading)] text-2xl font-bold text-[var(--dash-text)]">
+              Обрати експерта?
+            </h2>
+            <p className="mt-1 text-[15px] font-semibold text-[var(--dash-text)]">{shortName(confirm.client_name)}{confirm.expert?.rating != null ? ` · ★ ${confirm.expert.rating.toFixed(1)}` : ''}</p>
+            <dl className="mt-4 rounded-2xl bg-slate-50 p-4 grid grid-cols-[1fr_auto] gap-y-1.5 text-[15px]">
+              <dt className="text-[var(--dash-text-muted)]">Ціна експерта</dt>
+              <dd className="text-right text-[var(--dash-text)]">{listedPrice(confirm) ? uah(listedPrice(confirm)!) : '—'}</dd>
+              <dt className="text-[var(--dash-text-muted)]">Комісія сервісу</dt>
+              <dd className="text-right text-[var(--dash-text)]">{confirm.customer_price && listedPrice(confirm) ? uah(confirm.customer_price - listedPrice(confirm)!) : '—'}</dd>
+              <dt className="pt-2 mt-1 border-t border-[var(--dash-border)] font-semibold text-[var(--dash-text)]">До сплати</dt>
+              <dd className="pt-2 mt-1 border-t border-[var(--dash-border)] text-right font-[family-name:var(--font-heading)] text-2xl font-bold text-[var(--dash-text)]">{confirm.customer_price ? uah(confirm.customer_price) : '—'}</dd>
+            </dl>
+            <ul className="mt-5 space-y-2.5 text-[14px] leading-[20px] text-[var(--dash-text)]">
+              <li className="flex gap-2.5"><Icon d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z" />Гроші заморожені на платформі, експерт отримає їх лише після того, як ви приймете роботу.</li>
+              <li className="flex gap-2.5"><Icon d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />10 днів після терміну здачі — на перевірку та безкоштовні правки.</li>
+              <li className="flex gap-2.5"><Icon d="M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3" />Якщо робота не відповідає вимогам, повернемо кошти.</li>
+            </ul>
+            {!paysFromBalance && (
+              <p className="mt-4 text-[13px] text-[var(--dash-text-muted)]">На балансі недостатньо коштів: відкриється оплата карткою через LiqPay.</p>
+            )}
+            <div className="mt-6 flex flex-col-reverse sm:flex-row gap-3">
+              <button type="button" onClick={() => setConfirm(null)} disabled={actionLoading} className="cab-btn cab-btn-soft flex-1">Скасувати</button>
+              <button type="button" onClick={() => payForOffer(confirm)} disabled={actionLoading} className="cab-btn cab-btn-primary flex-1">
+                {actionLoading ? 'Зачекайте…' : paysFromBalance ? `Оплатити з балансу ${uah(confirm.customer_price!)}` : 'Перейти до оплати'}
+              </button>
+            </div>
+            {paymentUrl && (
+              <p className="mt-4 text-[13px] text-center text-[var(--dash-text-muted)]">
+                Сторінка оплати не відкрилась? <a href={paymentUrl} className="font-semibold text-[var(--dash-accent)] underline">Перейти до LiqPay</a>
+              </p>
+            )}
           </div>
         </div>
       )}

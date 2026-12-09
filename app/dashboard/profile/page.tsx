@@ -1,17 +1,20 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useAuth } from '@/providers/AuthProvider';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
+import { useAuth } from '@/providers/AuthProvider';
+import { ExpertAvatar } from '@/components/cabinet/ExpertBits';
+
+const BOT_URL = 'https://t.me/Shpargalochka_bot';
 
 export default function ProfilePage() {
-  const { user, isLoading } = useAuth();
-
+  const { user, isLoading, logout, refreshUser } = useAuth();
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
   const [bio, setBio] = useState('');
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -26,115 +29,83 @@ export default function ProfilePage() {
     return () => clearTimeout(t);
   }, [message]);
 
-  async function handleSave(e: React.FormEvent) {
+  const changed = !!user && (name !== (user.name ?? '') || city !== (user.city ?? '') || bio !== (user.bio ?? ''));
+
+  async function save(e: React.FormEvent) {
     e.preventDefault();
+    if (!name.trim()) { setMessage({ ok: false, text: 'Вкажіть ім’я' }); return; }
     setSaving(true);
-    setMessage(null);
     try {
       await fetchAuth('/clients/update_profile/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ str_name: name, city, bio }),
+        body: JSON.stringify({ str_name: name.trim(), city: city.trim(), more: bio.trim() }),
       });
-      setMessage({ type: 'success', text: 'Профіль успішно оновлено!' });
+      await refreshUser();
+      setMessage({ ok: true, text: 'Зміни збережено' });
     } catch (err: unknown) {
-      setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Не вдалося зберегти профіль' });
+      setMessage({ ok: false, text: err instanceof Error ? err.message : 'Не вдалося зберегти' });
     } finally {
       setSaving(false);
     }
   }
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="w-8 h-8 border-3 border-[var(--dash-accent)] border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
+    return <div className="flex justify-center py-20"><div className="w-8 h-8 border-3 border-[var(--dash-accent)] border-t-transparent rounded-full animate-spin" /></div>;
   }
+  if (!user) return <p className="cab-card p-5 text-sm text-red-700">Не вдалося завантажити профіль.</p>;
 
-  if (!user) {
-    return <div className="dash-card p-5 border-red-200 bg-red-50 text-red-700 text-sm">Не вдалося завантажити дані користувача.</div>;
-  }
-
-  const initials = (user.name || 'U').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const input = 'w-full h-12 rounded-xl border border-transparent bg-slate-50 px-4 text-[15px] text-[var(--dash-text)] focus:outline-none focus:bg-white focus:border-[var(--dash-accent)]';
 
   return (
-    <div className="max-w-2xl animate-slide-up">
-      <h1 className="text-xl font-bold text-[var(--dash-text)] mb-6">Профіль</h1>
+    <div className="space-y-6 max-w-4xl">
+      <h1 className="font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)]">Профіль</h1>
 
-      <div className="bg-white rounded-2xl border border-[var(--dash-border)] p-6 mb-6">
-        <div className="flex items-center gap-5">
-          {user.avatar ? (
-            <img src={user.avatar} alt="" className="w-20 h-20 rounded-2xl object-cover" />
-          ) : (
-            <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[var(--dash-accent)] to-[var(--dash-accent-light)] flex items-center justify-center text-white font-bold text-2xl">
-              {initials}
-            </div>
-          )}
+      <section className="cab-card p-6 sm:p-7 flex items-center gap-5">
+        <ExpertAvatar name={user.name || user.login || 'Я'} size={72} withPill={false} />
+        <div className="min-w-0">
+          <p className="font-semibold text-xl text-[var(--dash-text)] truncate">{user.name || 'Без імені'}</p>
+          <p className="text-[14px] text-[var(--dash-text-muted)]">
+            {user.login ? `@${user.login} · ` : ''}{user.is_executor ? 'Замовник і виконавець' : 'Замовник'}
+          </p>
+        </div>
+        <Link href="/dashboard/balance" className="ml-auto cab-btn cab-btn-soft hidden sm:inline-flex">Баланс</Link>
+      </section>
+
+      <form onSubmit={save} className="cab-card p-6 sm:p-7 space-y-6">
+        <h2 className="font-semibold text-lg text-[var(--dash-text)]">Особисті дані</h2>
+        <div className="grid gap-6 sm:grid-cols-2">
           <div>
-            <h2 className="text-xl font-bold text-[var(--dash-text)]">{user.name}</h2>
-            <p className="text-sm text-[var(--dash-text-muted)] mt-0.5">
-              @{user.login || 'telegram'} · {user.is_executor ? 'Виконавець' : 'Замовник'}
-            </p>
-            {user.city && (
-              <p className="text-sm text-[var(--dash-text-muted)] mt-0.5 flex items-center gap-1">
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 0115 0z" />
-                </svg>
-                {user.city}
-              </p>
-            )}
+            <label htmlFor="name" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Ім’я</label>
+            <input id="name" value={name} onChange={e => setName(e.target.value)} maxLength={100} className={input} />
+            <p className="mt-1.5 text-[13px] text-[var(--dash-text-muted)]">Експертам приємніше звертатися на ім’я.</p>
+          </div>
+          <div>
+            <label htmlFor="city" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Місто</label>
+            <input id="city" value={city} onChange={e => setCity(e.target.value)} maxLength={100} className={input} />
           </div>
         </div>
-      </div>
-
-      {message && (
-        <div className={`dash-card p-4 mb-6 text-sm ${
-          message.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-red-50 border-red-200 text-red-700'
-        }`}>
-          {message.text}
+        <div>
+          <label htmlFor="bio" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Про себе</label>
+          <textarea id="bio" value={bio} onChange={e => setBio(e.target.value)} rows={3} maxLength={299}
+            placeholder="Наприклад: КНЕУ, 3 курс, спеціальність «Фінанси». Так експерт підлаштує роботу під ваш виш."
+            className="w-full rounded-xl border border-transparent bg-slate-50 px-4 py-3 text-[15px] leading-[22px] text-[var(--dash-text)] focus:outline-none focus:bg-white focus:border-[var(--dash-accent)] resize-y" />
         </div>
-      )}
-
-      <div className="bg-white rounded-2xl border border-[var(--dash-border)] p-6">
-        <h3 className="font-bold text-[var(--dash-text)] mb-5">Редагувати профіль</h3>
-        <form onSubmit={handleSave} className="space-y-5">
-          <div>
-            <label className="block text-sm font-medium text-[var(--dash-text)] mb-1.5">Ім&apos;я</label>
-            <input type="text" value={name} onChange={e => setName(e.target.value)} className="dash-input" />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-[var(--dash-text)] mb-1.5">Місто</label>
-            <input type="text" value={city} onChange={e => setCity(e.target.value)} className="dash-input" placeholder="Наприклад: Київ" />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-[var(--dash-text)] mb-1.5">Про себе</label>
-            <textarea rows={4} value={bio} onChange={e => setBio(e.target.value)}
-              className="dash-input resize-y" placeholder="Розкажіть про свій досвід та навички..." />
-          </div>
-          <button type="submit" disabled={saving}
-            className="px-5 py-2.5 rounded-xl bg-[var(--dash-accent)] hover:bg-[var(--dash-accent-hover)] disabled:opacity-50 text-white font-semibold text-sm transition-colors">
-            {saving ? 'Збереження...' : 'Зберегти зміни'}
-          </button>
-        </form>
-      </div>
-
-      {user.is_executor && (
-        <div className="bg-white rounded-2xl border border-[var(--dash-border)] p-6 mt-6">
-          <h3 className="font-bold text-[var(--dash-text)] mb-4">Фінанси</h3>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-100">
-              <p className="text-xs font-medium text-emerald-600 uppercase tracking-wide mb-1">Баланс</p>
-              <p className="text-2xl font-bold text-emerald-700">{user.balance} ₴</p>
-            </div>
-            <div className="p-4 rounded-xl bg-amber-50 border border-amber-100">
-              <p className="text-xs font-medium text-amber-600 uppercase tracking-wide mb-1">Бонуси</p>
-              <p className="text-2xl font-bold text-amber-700">{user.bonus_balance} ₴</p>
-            </div>
-          </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <button type="submit" disabled={!changed || saving} className="cab-btn cab-btn-primary">{saving ? 'Зберігаємо…' : 'Зберегти зміни'}</button>
+          {message && <p role="status" className={`text-sm ${message.ok ? 'text-emerald-700' : 'text-red-600'}`}>{message.text}</p>}
         </div>
-      )}
+      </form>
+
+      <section className="cab-card p-6 sm:p-7">
+        <h2 className="font-semibold text-lg text-[var(--dash-text)]">Сповіщення</h2>
+        <p className="mt-2 text-[15px] leading-[22px] text-[var(--dash-text-muted)] max-w-2xl">
+          Нові відгуки, повідомлення експертів і зміни статусу замовлення приходять у Telegram-бот, щоб ви нічого не пропустили навіть із закритим сайтом.
+        </p>
+        <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="cab-btn cab-btn-outline mt-4">Відкрити бота</a>
+      </section>
+
+      <button type="button" onClick={logout} className="text-sm font-semibold text-red-600 hover:underline">Вийти з акаунта</button>
     </div>
   );
 }

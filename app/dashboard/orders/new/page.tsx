@@ -1,279 +1,264 @@
 'use client';
 
-import { useState, useRef, useEffect, type DragEvent, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getAccessToken } from '@/lib/auth';
+import SearchSelect, { type SelectOption } from '@/components/cabinet/SearchSelect';
 
-const SUBJECTS = [
-  'Математика', 'Фізика', 'Хімія', 'Біологія', 'Історія', 'Філософія',
-  'Психологія', 'Соціологія', 'Економіка', 'Менеджмент', 'Маркетинг',
-  'Фінанси', 'Бухгалтерський облік', 'Право', 'Політологія',
-  'Інформатика', 'Програмування', 'Англійська мова', 'Українська мова',
-  'Література', 'Педагогіка', 'Медицина', 'Екологія', 'Географія', 'Інше',
-];
+interface DictItem { id: number; code: string; name: string; category?: string }
+interface Stats { total_executors: number; completed_orders: number; average_rating: number }
 
-const WORK_TYPES = [
-  'Курсова робота', 'Дипломна робота', 'Реферат', 'Контрольна робота',
-  'Есе', 'Звіт з практики', 'Лабораторна робота', 'Презентація',
-  'Задачі / Вправи', 'Програмування', 'Креслення', 'Інше',
-];
+const TITLE_MAX = 110;
+const MAX_FILE_MB = 20; // the API skips larger files
+const ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.txt,.rtf,.jpg,.jpeg,.png,.gif,.webp,.heic';
+
+function pad(n: number) { return String(n).padStart(2, '0'); }
+function localDate(d: Date) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+
+/** First dictionary entry whose every long word (by its first 5 letters) appears in the text. */
+function guess(items: DictItem[], text: string): DictItem | undefined {
+  const t = text.toLowerCase();
+  return items.find(i => {
+    const words = i.name.toLowerCase().split(/[\s-]+/).filter(w => w.length >= 5);
+    return words.length > 0 && words.every(w => t.includes(w.slice(0, 5)));
+  });
+}
 
 export default function NewOrderPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [dragOver, setDragOver] = useState(false);
+  const params = useSearchParams();
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  const [subject, setSubject] = useState('');
-  const [subjectName, setSubjectName] = useState('');
-  const [subjectOpen, setSubjectOpen] = useState(false);
-  const [subjectSearch, setSubjectSearch] = useState('');
+  const [workTypes, setWorkTypes] = useState<DictItem[]>([]);
+  const [subjects, setSubjects] = useState<DictItem[]>([]);
+  const [categories, setCategories] = useState<Record<string, string>>({});
+  const [stats, setStats] = useState<Stats | null>(null);
+
+  const [title, setTitle] = useState('');
+  const [subjectId, setSubjectId] = useState('');
   const [workType, setWorkType] = useState('');
-  const [workTypeOpen, setWorkTypeOpen] = useState(false);
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('23:59');
   const [more, setMore] = useState('');
-  const [deadline, setDeadline] = useState('');
-  const [price, setPrice] = useState('');
+  const [budget, setBudget] = useState('');
   const [files, setFiles] = useState<File[]>([]);
-  const [showExtra, setShowExtra] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   useEffect(() => {
-    const t = searchParams.get('type');
-    if (t) setWorkType(t);
-    const d = searchParams.get('desc');
-    if (d) setMore(d);
-    const s = searchParams.get('subject');
-    if (s) setSubject(s);
-    const sn = searchParams.get('subjectName');
-    if (sn) setSubjectName(sn);
-  }, [searchParams]);
+    fetch('/api/v1/public/dictionaries/work-types/').then(r => r.json()).then(d => setWorkTypes(d.items || [])).catch(() => {});
+    fetch('/api/v1/public/dictionaries/subjects/').then(r => r.json()).then(d => {
+      setSubjects(d.items || []);
+      setCategories(Object.fromEntries((d.categories || []).map((c: { code: string; name: string }) => [c.code, c.name])));
+    }).catch(() => {});
+    fetch('/api/v1/public/stats/').then(r => r.json()).then(setStats).catch(() => {});
+  }, []);
 
+  // Text from the quick-create box on the cabinet home: fill in what we can recognise.
+  const desc = params.get('desc') ?? '';
   useEffect(() => {
-    if (subject || workType) setShowExtra(true);
-  }, [subject, workType]);
+    if (!desc) return;
+    setMore(desc);
+    setTitle(desc.split('\n')[0].slice(0, TITLE_MAX));
+  }, [desc]);
+  useEffect(() => {
+    if (!desc) return;
+    if (workTypes.length) setWorkType(w => w || guess(workTypes, desc)?.code || '');
+    if (subjects.length) setSubjectId(s => s || String(guess(subjects, desc)?.id ?? ''));
+  }, [desc, workTypes, subjects]);
 
-  function addFiles(newFiles: FileList | null) {
-    if (!newFiles) return;
-    setFiles(prev => [...prev, ...Array.from(newFiles)]);
+  // "Створити завдання" on a popular-service card preselects its work type.
+  const typeParam = params.get('type') ?? '';
+  useEffect(() => {
+    if (typeParam && workTypes.some(w => w.code === typeParam)) setWorkType(typeParam);
+  }, [typeParam, workTypes]);
+
+  const subjectOptions: SelectOption[] = useMemo(() => {
+    const order = Object.keys(categories);
+    return [...subjects]
+      .sort((a, b) => order.indexOf(a.category || '') - order.indexOf(b.category || '') || a.name.localeCompare(b.name, 'uk'))
+      .map(s => ({ value: String(s.id), label: s.name, group: categories[s.category || ''] }));
+  }, [subjects, categories]);
+  const workTypeOptions: SelectOption[] = useMemo(
+    () => workTypes.map(w => ({ value: w.code, label: w.name })), [workTypes]);
+
+  function addFiles(list: FileList | null) {
+    if (!list) return;
+    const all = Array.from(list);
+    const tooBig = all.filter(f => f.size > MAX_FILE_MB * 1024 * 1024);
+    setFiles(prev => [...prev, ...all.filter(f => !tooBig.includes(f))]);
+    setErrors(e => ({ ...e, files: tooBig.length ? `Більше ${MAX_FILE_MB} МБ, не додано: ${tooBig.map(f => f.name).join(', ')}` : '' }));
   }
-  function removeFile(idx: number) { setFiles(prev => prev.filter((_, i) => i !== idx)); }
-  function handleDrop(e: DragEvent) { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files); }
-  function handleFileChange(e: ChangeEvent<HTMLInputElement>) { addFiles(e.target.files); e.target.value = ''; }
 
-  const filteredSubjects = SUBJECTS.filter(s =>
-    !subjectSearch || s.toLowerCase().includes(subjectSearch.toLowerCase())
-  );
+  function validate() {
+    const e: Record<string, string> = {};
+    if (title.trim().length < 5) e.title = 'Напишіть тему роботи, хоча б кілька слів';
+    if (!subjectId) e.subject = 'Оберіть предмет';
+    if (!workType) e.workType = 'Оберіть тип роботи';
+    if (!date) e.date = 'Вкажіть, до якого числа потрібна робота';
+    else if (new Date(`${date}T${time || '23:59'}`).getTime() < Date.now() + 60 * 60 * 1000) e.date = 'Термін має бути хоча б на годину пізніше, ніж зараз';
+    if (budget && !(Number(budget) > 0)) e.budget = 'Бюджет — додатне число, або залиште поле порожнім';
+    setErrors(prev => ({ ...e, files: prev.files || '' }));
+    return Object.keys(e).length === 0;
+  }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError('');
-    if (!subject.trim()) { setError('Вкажіть тему завдання'); return; }
+  async function submit() {
+    setSubmitError('');
+    if (!validate()) {
+      setTimeout(() => document.querySelector('[aria-invalid="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+      return;
+    }
+    const token = getAccessToken();
+    if (!token) { router.push('/login'); return; }
     setSubmitting(true);
     try {
-      const token = getAccessToken();
-      if (!token) throw new Error('Not authenticated');
       const fd = new FormData();
-      fd.append('subject', subject.trim());
-      if (subjectName) fd.append('subject_name', subjectName);
-      if (more.trim()) fd.append('more', more.trim());
-      if (deadline) fd.append('deadline', deadline);
-      if (price) fd.append('price', price);
-      if (workType.trim()) fd.append('work_type', workType.trim());
-      for (const file of files) fd.append('files', file);
-      const res = await fetch('/miniapp/api/v1/tasks/', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: fd,
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-        throw new Error(err.error || err.detail || `HTTP ${res.status}`);
-      }
-      router.push('/dashboard/orders');
+      fd.append('subject', title.trim());
+      fd.append('more', more.trim());
+      fd.append('deadline', new Date(`${date}T${time || '23:59'}`).toISOString());
+      fd.append('work_type_code', workType);
+      fd.append('subject_fk', subjectId);
+      if (budget) fd.append('price', String(Number(budget)));
+      files.forEach(f => fd.append('files', f));
+      const res = await fetch('/miniapp/api/v1/tasks/', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || data.detail || Object.values(data).flat().join(' ') || `HTTP ${res.status}`);
+      router.push(`/dashboard/orders/${data.id}?created=1`);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Помилка створення');
-    } finally {
+      setSubmitError(e instanceof Error ? e.message : 'Не вдалося створити завдання');
       setSubmitting(false);
     }
   }
 
+  const today = localDate(new Date());
+  const inputCls = (bad?: string) => `w-full h-12 rounded-xl border bg-slate-50 px-4 text-[15px] text-[var(--dash-text)] placeholder:text-[var(--dash-text-muted)] focus:outline-none focus:bg-white focus:border-[var(--dash-accent)] ${bad ? 'border-red-400' : 'border-transparent'}`;
+
   return (
-    <div className="animate-slide-up -mx-4 md:-mx-6 lg:-mx-8 -mt-4 md:-mt-6 lg:-mt-8">
-      {/* Purple header — Author24 style */}
-      <div className="bg-gradient-to-r from-[#0D9488] via-[#0F766E] to-[#14B8A6] px-4 md:px-8 pt-6 pb-5">
-        <div className="max-w-4xl mx-auto">
-          <button onClick={() => router.back()} className="flex items-center gap-1 text-white/70 hover:text-white text-sm mb-3 transition-colors">
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
-            Назад
-          </button>
-          <h1 className="text-xl md:text-2xl font-bold text-white mb-3">Розкажи детальніше про завдання</h1>
-          <div className="flex flex-wrap items-center gap-4 text-xs text-white/80">
-            <span className="flex items-center gap-1.5">🔒 Гарантія до результату</span>
-            <span className="flex items-center gap-1.5">🛡️ Гроші завжди під захистом</span>
-            <span className="flex items-center gap-1.5">💬 Супровід на кожному кроці</span>
+    <div>
+      <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#0F766E] via-[#0D9488] to-[#14B8A6] px-5 sm:px-10 pt-8 pb-24">
+        <div aria-hidden="true" className="absolute -right-24 -top-24 w-96 h-96 rounded-full bg-white/10" />
+        <div aria-hidden="true" className="absolute right-40 -bottom-40 w-80 h-80 rounded-full bg-white/5" />
+        <div className="relative max-w-6xl mx-auto">
+          <div className="flex items-center gap-4">
+            <button type="button" onClick={() => router.back()} aria-label="Назад"
+              className="w-10 h-10 shrink-0 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center">
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+            <h1 className="font-[family-name:var(--font-heading)] text-2xl sm:text-[34px] sm:leading-[42px] font-bold text-white">Розкажіть детальніше про завдання</h1>
           </div>
+          <ul className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-[14px] font-medium text-white/90">
+            {['Гарантія до результату', 'Гроші під захистом до приймання роботи', 'Підтримка на кожному кроці'].map(t => (
+              <li key={t} className="flex items-center gap-2">
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d="M5 12l5 5 9-10" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                {t}
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
 
-      {/* Form body */}
-      <div className="max-w-4xl mx-auto px-4 md:px-8 -mt-0">
-        <form onSubmit={handleSubmit}>
-          <div className="flex flex-col lg:flex-row gap-6 mt-6">
-            {/* Left: form fields */}
-            <div className="flex-1 min-w-0">
-              <div className="bg-white rounded-xl border border-[var(--dash-border)] p-5 md:p-6 space-y-5">
-                {error && <div className="rounded-lg p-3 border border-red-200 bg-red-50 text-red-700 text-sm">{error}</div>}
-
-                {/* Тема роботи */}
-                <div>
-                  <label className="block text-sm font-semibold text-[var(--dash-text)] mb-2">Тема роботи</label>
-                  <input type="text" value={subject} onChange={e => setSubject(e.target.value)}
-                    placeholder="Назва роботи" maxLength={110} className="dash-input text-base" autoFocus />
-                  <p className="text-[10px] text-[var(--dash-text-muted)] mt-1">{subject.length}/110</p>
-                </div>
-
-                {/* Предмет — dropdown */}
-                <div className="relative">
-                  <label className="block text-sm font-semibold text-[var(--dash-text)] mb-2">Предмет</label>
-                  <button type="button" onClick={() => setSubjectOpen(!subjectOpen)}
-                    className="dash-input text-left flex items-center justify-between">
-                    <span className={subjectName ? 'text-[var(--dash-text)]' : 'text-gray-400'}>
-                      {subjectName || 'Вибери або введи назву предмета'}
-                    </span>
-                    <svg className={`w-4 h-4 text-[var(--dash-text-muted)] transition-transform ${subjectOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
-                  </button>
-                  {subjectOpen && (
-                    <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white border border-[var(--dash-border)] rounded-lg shadow-xl max-h-60 overflow-hidden">
-                      <div className="p-2 border-b border-[var(--dash-border)]">
-                        <input type="text" value={subjectSearch} onChange={e => setSubjectSearch(e.target.value)}
-                          placeholder="Пошук предмета..." className="w-full px-3 py-2 text-sm border border-[var(--dash-border)] rounded-lg outline-none focus:border-[var(--dash-accent)]" autoFocus />
-                      </div>
-                      <div className="max-h-48 overflow-y-auto">
-                        {filteredSubjects.map(s => (
-                          <button key={s} type="button" onClick={() => { setSubjectName(s); setSubjectOpen(false); setSubjectSearch(''); }}
-                            className={`w-full text-left px-4 py-2.5 text-sm hover:bg-[var(--dash-accent-bg)] transition-colors ${subjectName === s ? 'text-[var(--dash-accent)] font-medium bg-[var(--dash-accent-bg)]' : 'text-[var(--dash-text)]'}`}>
-                            {s}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Тип роботи — dropdown */}
-                <div className="relative">
-                  <label className="block text-sm font-semibold text-[var(--dash-text)] mb-2">Тип роботи</label>
-                  <button type="button" onClick={() => setWorkTypeOpen(!workTypeOpen)}
-                    className="dash-input text-left flex items-center justify-between">
-                    <span className={workType ? 'text-[var(--dash-text)]' : 'text-gray-400'}>
-                      {workType || 'Вибери або введи тип роботи'}
-                    </span>
-                    <svg className={`w-4 h-4 text-[var(--dash-text-muted)] transition-transform ${workTypeOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
-                  </button>
-                  {workTypeOpen && (
-                    <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-white border border-[var(--dash-border)] rounded-lg shadow-xl max-h-60 overflow-y-auto">
-                      {WORK_TYPES.map(wt => (
-                        <button key={wt} type="button" onClick={() => { setWorkType(wt); setWorkTypeOpen(false); }}
-                          className={`w-full text-left px-4 py-2.5 text-sm hover:bg-[var(--dash-accent-bg)] transition-colors ${workType === wt ? 'text-[var(--dash-accent)] font-medium bg-[var(--dash-accent-bg)]' : 'text-[var(--dash-text)]'}`}>
-                          {wt}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Progressive extra fields */}
-                {showExtra && (
-                  <div className="space-y-5 pt-2 border-t border-[var(--dash-border)]">
-                    {/* Опис */}
-                    <div>
-                      <label className="block text-sm font-semibold text-[var(--dash-text)] mb-2">Опис</label>
-                      <textarea value={more} onChange={e => setMore(e.target.value)}
-                        rows={4} maxLength={1000}
-                        placeholder="Уникальність 60%&#10;Обсяг 30 сторінок"
-                        className="dash-input resize-y" />
-                      <div className="flex justify-between mt-1">
-                        <span className="text-[10px] text-[var(--dash-accent)]">Не обов'язково, але допоможе точніше оцінити</span>
-                        <span className="text-[10px] text-[var(--dash-text-muted)]">{more.length}/1000</span>
-                      </div>
-                    </div>
-
-                    {/* Deadline + Budget side by side */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm font-semibold text-[var(--dash-text)] mb-2">Здати до</label>
-                        <input type="date" value={deadline} onChange={e => setDeadline(e.target.value)} className="dash-input" />
-                        <p className="text-[10px] text-[var(--dash-text-muted)] mt-1">Заклади час на перевірку та правки</p>
-                      </div>
-                      <div>
-                        <label className="block text-sm font-semibold text-[var(--dash-text)] mb-2">Бюджет, грн</label>
-                        <input type="number" value={price} onChange={e => setPrice(e.target.value)} min={0} placeholder="0" className="dash-input" />
-                        <p className="text-[10px] text-[var(--dash-text-muted)] mt-1">Можна залишити порожнім</p>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Mobile submit */}
-              <div className="lg:hidden mt-4">
-                <button type="submit" disabled={submitting || !subject.trim()}
-                  className="w-full py-3.5 rounded-lg bg-[var(--dash-accent)] hover:bg-[var(--dash-accent-hover)] disabled:opacity-50 text-white font-semibold text-base transition-colors">
-                  {submitting ? 'Створюємо...' : 'Розмістити завдання'}
-                </button>
-              </div>
-            </div>
-
-            {/* Right column */}
-            <div className="w-full lg:w-72 shrink-0 space-y-4">
-              {/* File drop zone */}
-              <div
-                onDragOver={e => { e.preventDefault(); setDragOver(true); }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={handleDrop}
-                className={`rounded-xl p-6 text-center transition-all cursor-pointer ${
-                  dragOver ? 'bg-[var(--dash-accent-bg)] border-2 border-[var(--dash-accent)]' : 'bg-amber-50 border-2 border-dashed border-amber-200'
-                }`}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <div className="text-3xl mb-2">📎</div>
-                <p className="text-sm text-[var(--dash-text-muted)] mb-2">Перетягни сюди файли або</p>
-                <span className="inline-flex px-3 py-1.5 rounded-lg bg-[var(--dash-accent)] text-white text-xs font-semibold">
-                  ВИБЕРИ З КОМП'ЮТЕРА
-                </span>
-                <input ref={fileInputRef} type="file" multiple onChange={handleFileChange} className="hidden" />
-                <p className="text-[10px] text-[var(--dash-text-muted)] mt-2">Опис завдання, методичка, сканы</p>
-              </div>
-
-              {files.length > 0 && (
-                <div className="space-y-2">
-                  {files.map((f, i) => (
-                    <div key={i} className="flex items-center justify-between rounded-lg bg-[var(--dash-accent-bg)] px-3 py-2">
-                      <span className="text-xs text-[var(--dash-text)] truncate">{f.name}</span>
-                      <button type="button" onClick={() => removeFile(i)} className="text-[var(--dash-text-muted)] hover:text-red-500 ml-2">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Submit sidebar */}
-              <div className="hidden lg:block bg-white rounded-xl border border-[var(--dash-border)] p-5">
-                <h3 className="font-bold text-sm text-[var(--dash-text)] mb-1">Розмісти завдання</h3>
-                <p className="text-xs text-[var(--dash-text-muted)] mb-4">І отримай відгуки через 5 хвилин — це безкоштовно</p>
-                <button type="submit" disabled={submitting || !subject.trim()}
-                  className="w-full py-3 rounded-lg bg-[var(--dash-accent)] hover:bg-[var(--dash-accent-hover)] disabled:opacity-50 text-white font-semibold transition-colors">
-                  {submitting ? 'Створюємо...' : 'Розмістити завдання'}
-                </button>
-                <p className="text-[10px] text-[var(--dash-text-muted)] mt-3 flex items-center gap-1.5">
-                  <span className="text-base">👀</span> 1265 перевірених експертів готові допомогти прямо зараз
-                </p>
-              </div>
+      <div className="relative z-10 px-0 sm:px-6 -mt-16 pb-12 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] items-start">
+        <form className="cab-card p-6 sm:p-8 space-y-7 min-w-0" noValidate onSubmit={e => { e.preventDefault(); submit(); }}>
+          <div>
+            <label htmlFor="title" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Тема роботи</label>
+            <input id="title" value={title} maxLength={TITLE_MAX} onChange={e => setTitle(e.target.value)}
+              placeholder="Наприклад: Управління оборотним капіталом підприємства" aria-invalid={!!errors.title} className={inputCls(errors.title)} />
+            <div className="flex justify-between mt-1.5 text-[13px]">
+              <span className="text-red-600">{errors.title}</span>
+              <span className="text-[var(--dash-text-muted)]">{title.length}/{TITLE_MAX}</span>
             </div>
           </div>
+
+          <div className="grid gap-6 sm:grid-cols-2">
+            <SearchSelect label="Предмет" placeholder="Оберіть або почніть вводити" options={subjectOptions}
+              value={subjectId} onChange={setSubjectId} error={errors.subject} />
+            <SearchSelect label="Тип роботи" placeholder="Курсова, реферат, задачі…" options={workTypeOptions}
+              value={workType} onChange={setWorkType} error={errors.workType} />
+          </div>
+
+          <div className="grid gap-6 grid-cols-[minmax(0,1fr)_130px] sm:grid-cols-[minmax(0,1fr)_160px]">
+            <div>
+              <label htmlFor="date" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Здати до</label>
+              <input id="date" type="date" min={today} value={date} onChange={e => setDate(e.target.value)} aria-invalid={!!errors.date} className={inputCls(errors.date)} />
+              {errors.date && <p className="mt-1.5 text-[13px] text-red-600">{errors.date}</p>}
+            </div>
+            <div>
+              <label htmlFor="time" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Час</label>
+              <input id="time" type="time" value={time} onChange={e => setTime(e.target.value)} className={inputCls()} />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="more" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Опис завдання</label>
+            <textarea id="more" value={more} onChange={e => setMore(e.target.value)} rows={6}
+              placeholder="Вимоги викладача, обсяг, унікальність, оформлення, що вже зроблено. Чим детальніше — тим точніші відгуки й ціни."
+              className="w-full rounded-xl border border-transparent bg-slate-50 px-4 py-3 text-[15px] leading-[22px] text-[var(--dash-text)] placeholder:text-[var(--dash-text-muted)] focus:outline-none focus:bg-white focus:border-[var(--dash-accent)] resize-y" />
+          </div>
+
+          <div>
+            <p className="text-[15px] font-semibold text-[var(--dash-text)] mb-2">Файли</p>
+            <div
+              onDragOver={e => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e: DragEvent) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files); }}
+              className={`rounded-2xl border-2 border-dashed px-6 py-7 text-center transition-colors ${dragOver ? 'border-[var(--dash-accent)] bg-[var(--dash-accent-bg)]' : 'border-[var(--dash-border)]'}`}
+            >
+              <p className="text-[15px] text-[var(--dash-text)]">
+                Перетягніть сюди методичку чи приклади або{' '}
+                <button type="button" onClick={() => fileRef.current?.click()} className="font-semibold text-[var(--dash-accent)] hover:underline">оберіть на комп’ютері</button>
+              </p>
+              <p className="mt-1 text-[13px] text-[var(--dash-text-muted)]">PDF, Word, Excel, зображення · до {MAX_FILE_MB} МБ кожен</p>
+              <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
+            </div>
+            {errors.files && <p className="mt-1.5 text-[13px] text-red-600">{errors.files}</p>}
+            {files.length > 0 && (
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {files.map((f, i) => (
+                  <li key={`${f.name}-${i}`} className="cab-chip !h-9 gap-2 !text-[var(--dash-text)]">
+                    <span className="max-w-[220px] truncate">{f.name}</span>
+                    <button type="button" onClick={() => setFiles(prev => prev.filter((_, j) => j !== i))} aria-label={`Прибрати ${f.name}`}
+                      className="text-[var(--dash-text-muted)] hover:text-red-600">✕</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="sm:max-w-xs">
+            <label htmlFor="budget" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Бюджет <span className="font-normal text-[var(--dash-text-muted)]">· необов’язково</span></label>
+            <div className="relative">
+              <input id="budget" inputMode="numeric" value={budget} onChange={e => setBudget(e.target.value.replace(/[^\d]/g, ''))}
+                placeholder="Договірний" aria-invalid={!!errors.budget} className={`${inputCls(errors.budget)} pr-10`} />
+              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--dash-text-muted)]" aria-hidden="true">₴</span>
+            </div>
+            <p className={`mt-1.5 text-[13px] ${errors.budget ? 'text-red-600' : 'text-[var(--dash-text-muted)]'}`}>
+              {errors.budget || 'Можна не вказувати: експерти запропонують ціни самі.'}
+            </p>
+          </div>
+
+          {submitError && <p className="rounded-xl bg-red-50 text-red-700 text-sm p-3">{submitError}</p>}
+          <button type="submit" disabled={submitting} className="cab-btn cab-btn-primary w-full !h-12 lg:hidden">
+            {submitting ? 'Розміщуємо…' : 'Розмістити завдання'}
+          </button>
         </form>
+
+        <aside className="lg:sticky lg:top-24 space-y-4 order-first lg:order-none hidden lg:block">
+          <div className="cab-card p-6">
+            <h2 className="font-[family-name:var(--font-heading)] text-xl font-bold text-[var(--dash-text)]">Розмістіть завдання</h2>
+            <p className="mt-1 text-[15px] text-[var(--dash-text-muted)]">Перші відгуки зазвичай за кілька хвилин. Це безкоштовно.</p>
+            <button type="button" onClick={submit} disabled={submitting} className="cab-btn cab-btn-primary w-full mt-5 !h-12">
+              {submitting ? 'Розміщуємо…' : 'Розмістити завдання'}
+            </button>
+            <p className="mt-3 text-[13px] text-[var(--dash-text-muted)]">Перед публікацією завдання коротко перевіряє модератор.</p>
+          </div>
+          {stats && (
+            <p className="px-2 text-[15px] leading-[22px] text-[var(--dash-text)]">
+              <strong>{stats.total_executors}</strong> експертів на платформі, <strong>{stats.completed_orders.toLocaleString('uk-UA')}</strong> виконаних замовлень, середня оцінка <strong>{stats.average_rating.toFixed(1)}</strong>.
+            </p>
+          )}
+        </aside>
       </div>
     </div>
   );

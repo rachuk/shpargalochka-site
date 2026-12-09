@@ -20,7 +20,7 @@
   --color-primary-dark: #0F766E;
   --color-accent: #f59e0b;
 
-  --dash-bg: #F8FAFC;
+  --dash-bg: #F4F7F8;
   --dash-accent: #0D9488;
   --dash-accent-hover: #0F766E;
   --dash-accent-light: #5EEAD4;
@@ -361,3 +361,37 @@ h1, h2, h3, h4, h5, h6 {
 /* --- Line clamp --- */
 .line-clamp-1 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
 .line-clamp-2 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+/* ===== CABINET V2 (docs/cabinet-v2-design.md) ===== */
+:root {
+  --cab-bg: #F4F7F8;
+  --cab-card-radius: 20px;
+  --cab-shadow-card: 0 1px 2px rgb(15 23 42 / .04), 0 4px 16px rgb(15 23 42 / .04);
+  --cab-shadow-hover: 0 8px 28px rgb(15 23 42 / .08);
+  --cab-shadow-drawer: -24px 0 48px rgb(15 23 42 / .12);
+  --cab-star: #F59E0B;
+  --cab-online: #22C55E;
+  --cab-recommend: #F59E0B;
+  --cab-recommend-bg: #FFFBEB;
+  --cab-unread: #F43F5E;
+  --cab-ease: cubic-bezier(.2, .8, .2, 1);
+}
+@layer components {
+.cab-card { background: #fff; border-radius: var(--cab-card-radius); box-shadow: var(--cab-shadow-card); border: 1px solid transparent; transition: box-shadow .2s var(--cab-ease), border-color .2s var(--cab-ease); }
+.cab-card-hover:hover { box-shadow: var(--cab-shadow-hover); border-color: var(--color-brand-100); }
+.cab-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; height: 44px; padding: 0 1.25rem; border-radius: 12px; font-weight: 600; font-size: 14px; transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s; white-space: nowrap; }
+.cab-btn:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
+.cab-btn:disabled { opacity: .5; cursor: not-allowed; }
+.cab-btn-primary { background: var(--dash-accent); color: #fff; }
+.cab-btn-primary:hover:not(:disabled) { background: var(--dash-accent-hover); }
+.cab-btn-outline { border: 1.5px solid var(--dash-accent); color: var(--dash-accent); background: #fff; }
+.cab-btn-outline:hover:not(:disabled) { background: var(--dash-accent-bg); }
+.cab-btn-soft { background: var(--dash-accent-bg); color: var(--dash-accent-hover); }
+.cab-btn-soft:hover:not(:disabled) { background: var(--color-brand-100); }
+.cab-chip { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--dash-border); font-size: 12px; color: var(--dash-text-muted); background: #fff; }
+}
+@keyframes cab-drawer-in { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes cab-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.cab-drawer { animation: cab-drawer-in .25s var(--cab-ease); box-shadow: var(--cab-shadow-drawer); }
+.cab-backdrop { animation: cab-fade-in .2s ease; }
+@media (prefers-reduced-motion: reduce) { .cab-drawer, .cab-backdrop { animation: none; } }

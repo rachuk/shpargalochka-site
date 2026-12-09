@@ -1,262 +1,135 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import { useSearchParams } from 'next/navigation';
-import ExpertCard, { type ExpertData } from '@/components/dashboard/ExpertCard';
-import QuickCreateForm from '@/components/dashboard/QuickCreateForm';
-import SlideOver from '@/components/dashboard/SlideOver';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import SideDrawer from '@/components/cabinet/SideDrawer';
+import ExpertProfile from '@/components/cabinet/ExpertProfile';
+import SearchSelect, { type SelectOption } from '@/components/cabinet/SearchSelect';
+import { ExpertAvatar, StarIcon } from '@/components/cabinet/ExpertBits';
+import { plural } from '@/lib/cabinet';
 
-interface Review {
+interface PublicExpert {
   id: number;
-  rating: number | null;
-  text: string | null;
-  client_name: string | null;
-  date: string;
+  name: string;
+  bio: string | null;
+  average_rating: number | null;
+  total_reviews: number;
+  total_tasks: number;
+  recommend_rate: number | null;
+  criteria_averages: Record<string, number> | null;
+  subjects: { id: number; name: string; slug: string }[];
 }
 
-const WORK_TYPES = [
-  'Курсова робота', 'Дипломна робота', 'Реферат', 'Контрольна робота',
-  'Есе', 'Програмування', 'Задачі / Вправи',
-];
+interface Page { executors: PublicExpert[]; total: number; pages: number; page: number }
+
+type Sort = 'rating' | 'reviews' | 'tasks';
+const SORTS: Record<Sort, string> = { rating: 'Найвищий рейтинг', reviews: 'Найбільше відгуків', tasks: 'Найбільше робіт' };
+const PAGE_SIZE = 12;
 
 export default function ExpertsPage() {
-  const searchParams = useSearchParams();
-  const [experts, setExperts] = useState<ExpertData[]>([]);
-  const [loading, setLoading] = useState(true);
+  const router = useRouter();
+  const params = useSearchParams();
+  const openId = Number(params.get('id')) || null;
+
+  const [sort, setSort] = useState<Sort>('rating');
+  const [subject, setSubject] = useState('');
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [workType, setWorkType] = useState('');
-  const [searchQ, setSearchQ] = useState('');
-
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [selectedExpert, setSelectedExpert] = useState<ExpertData | null>(null);
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [reviewsLoading, setReviewsLoading] = useState(false);
-
-  const fetchExperts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ page: String(page), limit: '12' });
-      if (workType) params.set('work_type', workType);
-      if (searchQ) params.set('search', searchQ);
-      const res = await fetch(`/api/v1/public/executors/?${params}`);
-      const data = await res.json();
-      if (data.results) {
-        setExperts(data.results);
-        setTotalPages(Math.ceil((data.count || data.results.length) / 12));
-      } else if (Array.isArray(data)) {
-        setExperts(data);
-        setTotalPages(1);
-      }
-    } catch { setExperts([]); }
-    finally { setLoading(false); }
-  }, [page, workType, searchQ]);
-
-  useEffect(() => { fetchExperts(); }, [fetchExperts]);
+  const [data, setData] = useState<Page | null>(null);
+  const [subjects, setSubjects] = useState<SelectOption[]>([]);
+  const [opened, setOpened] = useState<{ id: number; name: string } | null>(null);
 
   useEffect(() => {
-    const id = searchParams.get('id');
-    if (id && experts.length > 0) {
-      const e = experts.find(ex => ex.id === Number(id));
-      if (e) openProfile(e);
-    }
-  }, [searchParams, experts]);
+    fetch('/api/v1/public/dictionaries/subjects/').then(r => r.json())
+      .then(d => setSubjects([{ value: '', label: 'Усі предмети' }, ...(d.items || []).map((s: { name: string }) => ({ value: s.name, label: s.name }))]))
+      .catch(() => {});
+  }, []);
 
-  const openProfile = async (expert: ExpertData) => {
-    setSelectedExpert(expert);
-    setProfileOpen(true);
-    setReviewsLoading(true);
-    try {
-      const res = await fetch(`/api/v1/public/executors/${expert.id}/reviews/?limit=10`);
-      const data = await res.json();
-      setReviews(data.results || (Array.isArray(data) ? data : []));
-    } catch { setReviews([]); }
-    finally { setReviewsLoading(false); }
-  };
+  useEffect(() => {
+    setData(null);
+    const q = new URLSearchParams({ limit: String(PAGE_SIZE), page: String(page), sort, ...(subject ? { subject } : {}) });
+    fetch(`/api/v1/public/executors/?${q}`).then(r => r.json()).then(setData).catch(() => setData({ executors: [], total: 0, pages: 0, page: 1 }));
+  }, [sort, subject, page]);
+
+  // A link like /dashboard/experts?id=42 (from the cabinet home) opens that profile.
+  useEffect(() => { if (openId) setOpened({ id: openId, name: '' }); }, [openId]);
+  const close = useCallback(() => { setOpened(null); if (openId) router.replace('/dashboard/experts'); }, [openId, router]);
+
+  const openedName = useMemo(
+    () => opened?.name || data?.executors.find(e => e.id === opened?.id)?.name || 'Експерт',
+    [opened, data]);
 
   return (
-    <div className="animate-slide-up">
-      <div className="flex flex-col lg:flex-row gap-6">
-        {/* Main content */}
-        <div className="flex-1 min-w-0">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
-            <h1 className="text-xl font-bold text-[var(--dash-text)]">Каталог експертів</h1>
-            <div className="relative sm:w-64">
-              <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-              </svg>
-              <input type="text" placeholder="Пошук експертів..." value={searchQ}
-                onChange={e => { setSearchQ(e.target.value); setPage(1); }}
-                className="w-full pl-9 pr-3 py-2 rounded-xl border border-[var(--dash-border)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--dash-accent)]/20 focus:border-[var(--dash-accent)]" />
-            </div>
-          </div>
-
-          {/* Filters */}
-          <div className="flex gap-2 mb-5 overflow-x-auto pb-1 scrollbar-hide">
-            <button onClick={() => { setWorkType(''); setPage(1); }}
-              className={`shrink-0 px-4 py-2 text-sm font-medium rounded-full transition-all ${
-                !workType ? 'bg-[var(--dash-accent)] text-white' : 'bg-white border border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]'
-              }`}>
-              Усі
-            </button>
-            {WORK_TYPES.map(wt => (
-              <button key={wt} onClick={() => { setWorkType(wt); setPage(1); }}
-                className={`shrink-0 px-4 py-2 text-sm font-medium rounded-full transition-all ${
-                  workType === wt ? 'bg-[var(--dash-accent)] text-white' : 'bg-white border border-[var(--dash-border)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]'
-                }`}>
-                {wt}
-              </button>
-            ))}
-          </div>
-
-          {loading ? (
-            <div className="flex items-center justify-center py-16">
-              <div className="w-8 h-8 border-3 border-[var(--dash-accent)] border-t-transparent rounded-full animate-spin" />
-            </div>
-          ) : experts.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-[var(--dash-border)] p-12 text-center">
-              <div className="text-5xl mb-4">🔍</div>
-              <h3 className="text-lg font-bold text-[var(--dash-text)] mb-2">Експертів не знайдено</h3>
-              <p className="text-sm text-[var(--dash-text-muted)]">Спробуйте змінити фільтри</p>
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-4">
-                {experts.map(e => (
-                  <ExpertCard
-                    key={e.id}
-                    expert={e}
-                    onProfile={() => openProfile(e)}
-                    onSelect={() => openProfile(e)}
-                  />
-                ))}
-              </div>
-
-              {/* Pagination */}
-              {totalPages > 1 && (
-                <div className="flex items-center justify-center gap-2 mt-6">
-                  <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
-                    className="px-3 py-1.5 rounded-lg border border-[var(--dash-border)] text-sm disabled:opacity-30 hover:bg-gray-50">
-                    ←
-                  </button>
-                  {Array.from({ length: Math.min(totalPages, 7) }, (_, i) => {
-                    const p = i + 1;
-                    return (
-                      <button key={p} onClick={() => setPage(p)}
-                        className={`px-3 py-1.5 rounded-lg text-sm font-medium ${
-                          page === p ? 'bg-[var(--dash-accent)] text-white' : 'border border-[var(--dash-border)] hover:bg-gray-50'
-                        }`}>
-                        {p}
-                      </button>
-                    );
-                  })}
-                  <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
-                    className="px-3 py-1.5 rounded-lg border border-[var(--dash-border)] text-sm disabled:opacity-30 hover:bg-gray-50">
-                    →
-                  </button>
-                </div>
-              )}
-            </>
-          )}
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="mr-auto">
+          <h1 className="font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)]">Експерти</h1>
+          {data && <p className="mt-1 text-[15px] text-[var(--dash-text-muted)]">{data.total} {plural(data.total, 'експерт', 'експерти', 'експертів')} з відгуками</p>}
         </div>
-
-        {/* Right sidebar */}
-        <div className="hidden lg:block w-80 shrink-0">
-          <div className="sticky top-20">
-            <QuickCreateForm compact />
-          </div>
+        <div className="w-full sm:w-64">
+          <SearchSelect label="Предмет" placeholder="Усі предмети" options={subjects} value={subject} onChange={v => { setSubject(v); setPage(1); }} />
         </div>
+        <label className="w-full sm:w-auto">
+          <span className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Сортування</span>
+          <select value={sort} onChange={e => { setSort(e.target.value as Sort); setPage(1); }}
+            className="h-12 w-full rounded-xl border border-[var(--dash-border)] bg-white px-3 text-[15px] focus:outline-none focus:border-[var(--dash-accent)]">
+            {(Object.keys(SORTS) as Sort[]).map(k => <option key={k} value={k}>{SORTS[k]}</option>)}
+          </select>
+        </label>
       </div>
 
-      {/* Expert Profile SlideOver */}
-      <SlideOver open={profileOpen} onClose={() => setProfileOpen(false)} title={selectedExpert?.name || selectedExpert?.str_name || 'Експерт'}>
-        {selectedExpert && (
-          <div className="p-5 space-y-5">
-            {/* Profile header */}
-            <div className="text-center">
-              {selectedExpert.avatar ? (
-                <img src={selectedExpert.avatar} alt="" className="w-24 h-24 rounded-full object-cover mx-auto mb-3" />
-              ) : (
-                <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[var(--dash-accent)] to-[var(--dash-accent-light)] flex items-center justify-center text-white font-bold text-2xl mx-auto mb-3">
-                  {(selectedExpert.name || selectedExpert.str_name || '?').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase()}
-                </div>
-              )}
-              <h3 className="text-lg font-bold text-[var(--dash-text)]">{selectedExpert.name || selectedExpert.str_name}</h3>
-
-              {(selectedExpert.average_rating ?? selectedExpert.rating) != null && (
-                <div className="flex items-center justify-center gap-1 mt-1">
-                  <svg className="w-4 h-4 text-amber-400" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" /></svg>
-                  <span className="text-sm font-bold text-[var(--dash-text)]">{(selectedExpert.average_rating ?? selectedExpert.rating ?? 0).toFixed(1)}</span>
-                  <span className="text-xs text-[var(--dash-text-muted)]">
-                    ({selectedExpert.total_reviews ?? selectedExpert.reviews_count ?? 0} відгуків)
+      {!data ? (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton h-56 rounded-[var(--cab-card-radius)]" />)}</div>
+      ) : data.executors.length === 0 ? (
+        <p className="cab-card p-10 text-center text-[15px] text-[var(--dash-text-muted)]">За цим предметом поки немає експертів з відгуками.</p>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {data.executors.map(e => (
+            <article key={e.id} className="cab-card cab-card-hover p-5 sm:p-6 flex flex-col min-w-0">
+              <button type="button" onClick={() => setOpened({ id: e.id, name: e.name })} className="flex items-center gap-4 text-left">
+                <ExpertAvatar name={e.name} size={64} withPill={false} />
+                <span className="min-w-0">
+                  <span className="block font-semibold text-[17px] text-[var(--dash-text)] truncate hover:text-[var(--dash-accent)]">{e.name}</span>
+                  <span className="mt-0.5 flex items-center gap-1 text-[14px] text-[var(--dash-text)]">
+                    <StarIcon /> <strong>{e.average_rating?.toFixed(1) ?? '—'}</strong>
+                    <span className="text-[var(--dash-text-muted)]">· {e.total_reviews} {plural(e.total_reviews, 'відгук', 'відгуки', 'відгуків')}</span>
                   </span>
+                </span>
+              </button>
+              {e.subjects.length > 0 && (
+                <div className="mt-4 flex flex-wrap gap-1.5">
+                  {e.subjects.slice(0, 3).map(s => <span key={s.id} className="cab-chip !h-7">{s.name}</span>)}
+                  {e.subjects.length > 3 && <span className="cab-chip !h-7">+{e.subjects.length - 3}</span>}
                 </div>
               )}
-
-              <div className="flex items-center justify-center gap-4 mt-2 text-xs text-[var(--dash-text-muted)]">
-                <span>{selectedExpert.total_tasks ?? selectedExpert.completed_jobs ?? 0} робіт</span>
+              <p className="mt-4 text-[13px] leading-[19px] text-[var(--dash-text-muted)]">
+                Виконано {e.total_tasks} {plural(e.total_tasks, 'робота', 'роботи', 'робіт')}
+                {e.criteria_averages?.punctuality != null && <>, вчасність {e.criteria_averages.punctuality.toFixed(1)} з 5</>}
+                {e.recommend_rate != null && <>, рекомендують {Math.round(e.recommend_rate)}%</>}
+              </p>
+              <div className="mt-auto pt-5 flex gap-3">
+                <button type="button" onClick={() => setOpened({ id: e.id, name: e.name })} className="cab-btn cab-btn-soft flex-1">Профіль</button>
+                <Link href="/dashboard/orders/new" className="cab-btn cab-btn-outline flex-1">Створити завдання</Link>
               </div>
-            </div>
+            </article>
+          ))}
+        </div>
+      )}
 
-            {/* Bio */}
-            {(selectedExpert.bio || selectedExpert.about) && (
-              <div className="bg-gray-50 rounded-xl p-4">
-                <h4 className="text-sm font-semibold text-[var(--dash-text)] mb-1">Про себе</h4>
-                <p className="text-sm text-[var(--dash-text-muted)] leading-relaxed">{selectedExpert.bio || selectedExpert.about}</p>
-              </div>
-            )}
+      {data && data.pages > 1 && (
+        <nav className="flex items-center justify-center gap-2" aria-label="Сторінки">
+          <button type="button" disabled={page <= 1} onClick={() => setPage(p => p - 1)} className="cab-btn cab-btn-soft !h-10">← Назад</button>
+          <span className="px-3 text-sm text-[var(--dash-text-muted)]">{page} з {data.pages}</span>
+          <button type="button" disabled={page >= data.pages} onClick={() => setPage(p => p + 1)} className="cab-btn cab-btn-soft !h-10">Далі →</button>
+        </nav>
+      )}
 
-            {/* Subjects */}
-            {selectedExpert.subjects && selectedExpert.subjects.length > 0 && (
-              <div>
-                <h4 className="text-sm font-semibold text-[var(--dash-text)] mb-2">Предмети</h4>
-                <div className="flex flex-wrap gap-1.5">
-                  {selectedExpert.subjects.map((s, i) => (
-                    <span key={i} className="px-2.5 py-1 rounded-full bg-[var(--dash-accent-bg)] text-[var(--dash-accent)] text-xs font-medium">
-                      {s.name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Reviews */}
-            <div>
-              <h4 className="text-sm font-semibold text-[var(--dash-text)] mb-3">
-                Відгуки ({selectedExpert.total_reviews ?? selectedExpert.reviews_count ?? 0})
-              </h4>
-              {reviewsLoading ? (
-                <div className="flex justify-center py-4">
-                  <div className="w-6 h-6 border-2 border-[var(--dash-accent)] border-t-transparent rounded-full animate-spin" />
-                </div>
-              ) : reviews.length === 0 ? (
-                <p className="text-sm text-[var(--dash-text-muted)]">Відгуків поки немає</p>
-              ) : (
-                <div className="space-y-3">
-                  {reviews.map(r => (
-                    <div key={r.id} className="bg-gray-50 rounded-xl p-3">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-xs font-medium text-[var(--dash-text)]">{r.client_name || 'Клієнт'}</span>
-                        {r.rating != null && (
-                          <div className="flex items-center gap-0.5">
-                            {Array.from({ length: 5 }).map((_, i) => (
-                              <svg key={i} className={`w-3 h-3 ${i < (r.rating || 0) ? 'text-amber-400' : 'text-gray-200'}`} fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" /></svg>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      <p className="text-xs text-[var(--dash-text-muted)] leading-relaxed">
-                        {r.text || 'Клієнт не залишив текстовий відгук'}
-                      </p>
-                      <p className="text-[10px] text-[var(--dash-text-muted)] mt-1 opacity-60">{r.date}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+      <SideDrawer open={!!opened} onClose={close} label={`Профіль ${openedName}`}>
+        {opened && (
+          <ExpertProfile executorId={opened.id} name={openedName}
+            action={<Link href="/dashboard/orders/new" className="cab-btn cab-btn-primary">Створити завдання</Link>} />
         )}
-      </SlideOver>
+      </SideDrawer>
     </div>
   );
 }

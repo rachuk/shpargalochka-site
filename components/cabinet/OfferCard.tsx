@@ -1,0 +1,105 @@
+'use client';
+
+import { listedPrice, plural, shortName, uah, type Offer } from '@/lib/cabinet';
+import { ExpertAvatar, OnTimeBadge, SafeDeal, VerifiedBadge } from './ExpertBits';
+
+interface OfferCardProps {
+  offer: Offer;
+  /** Hide the choose button (not the customer, or an executor is already chosen). */
+  canChoose: boolean;
+  onChoose: () => void;
+  onChat: () => void;
+  onProfile: () => void;
+}
+
+export default function OfferCard({ offer, canChoose, onChoose, onChat, onProfile }: OfferCardProps) {
+  const s = offer.expert;
+  const name = shortName(offer.client_name || 'Експерт');
+  const unread = offer.chat?.unread ?? 0;
+  const price = listedPrice(offer);
+  const jobs = s?.completed_jobs ?? 0;
+  const reviews = s?.reviews_count ?? 0;
+
+  return (
+    <article
+      className="cab-card cab-card-hover relative flex flex-col min-w-0 p-5 sm:p-6"
+      style={offer.is_recommended ? { border: '2px solid var(--cab-recommend)' } : undefined}
+      aria-label={`Відгук від ${name}`}
+    >
+      {offer.is_recommended && (
+        <span className="absolute -top-3 left-6 h-6 px-2.5 rounded-full bg-[var(--cab-recommend)] text-white text-xs font-semibold inline-flex items-center"
+          title="Найвигідніша ціна серед перевірених експертів з рейтингом від 4,5">
+          Рекомендуємо
+        </span>
+      )}
+
+      <div className="flex gap-4">
+        <button type="button" onClick={onProfile} className="rounded-full focus-visible:outline-2 focus-visible:outline-[var(--color-brand-500)]" aria-label={`Профіль ${name}`}>
+          <ExpertAvatar name={offer.client_name || 'Експерт'} stats={s} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <button type="button" onClick={onProfile} className="font-semibold text-[17px] leading-6 text-[var(--dash-text)] hover:text-[var(--dash-accent)] truncate text-left">
+              {name}
+            </button>
+            {s?.verified && <VerifiedBadge />}
+            {s?.on_time_percent != null && s.on_time_percent >= 90 && <OnTimeBadge percent={s.on_time_percent} />}
+          </div>
+          <p className="text-[13px] leading-[18px] text-[var(--dash-text-muted)] truncate mt-0.5">
+            {s?.education || 'Освіту не вказано'}
+          </p>
+          <div className="flex items-center gap-4 mt-2 text-[13px] text-[var(--dash-text)]">
+            <span className="inline-flex items-center gap-1.5">
+              <svg className="w-4 h-4 text-[var(--dash-text-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} aria-hidden="true"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z" strokeLinejoin="round" /><path d="M14 3v5h5" strokeLinejoin="round" /></svg>
+              {jobs} {plural(jobs, 'робота', 'роботи', 'робіт')}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <svg className="w-4 h-4 text-[var(--dash-text-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z" strokeLinejoin="round" /></svg>
+              {reviews} {plural(reviews, 'відгук', 'відгуки', 'відгуків')}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4 rounded-2xl bg-slate-50 px-4 py-3 text-[15px] leading-[22px] text-[var(--dash-text)] min-h-[48px]">
+        {offer.question?.trim() ? (
+          <p className="line-clamp-2">{offer.question}</p>
+        ) : (
+          <p className="text-[var(--dash-text-muted)]">
+            Експерт не залишив коментар.{' '}
+            <button type="button" onClick={onChat} className="font-semibold text-[var(--dash-accent)] hover:underline">Почніть чат</button>, щоб обговорити завдання.
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-3 sm:flex-nowrap [&>button]:flex-1 sm:[&>button]:flex-none">
+        <div className="flex items-center gap-2 w-full sm:w-auto sm:mr-auto min-h-[44px]">
+          {price ? (
+            <>
+              <SafeDeal />
+              <span className="font-[family-name:var(--font-heading)] font-bold text-2xl leading-7 text-[var(--dash-text)]">{uah(price)}</span>
+            </>
+          ) : (
+            <span className="text-sm text-[var(--dash-text-muted)]">Ціна договірна</span>
+          )}
+        </div>
+        {canChoose && (
+          price ? (
+            <button type="button" onClick={onChoose} className="cab-btn cab-btn-outline">Обрати експерта</button>
+          ) : (
+            <button type="button" onClick={onChat} className="cab-btn cab-btn-outline">Запитати ціну</button>
+          )
+        )}
+        <button type="button" onClick={onChat} className={`cab-btn relative ${unread ? 'cab-btn-primary' : 'cab-btn-soft'}`}>
+          <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z" strokeLinejoin="round" /></svg>
+          Написати
+          {unread > 0 && (
+            <span className="absolute -top-2 -right-2 min-w-[22px] h-[22px] px-1.5 rounded-full bg-[var(--cab-unread)] text-white text-xs font-bold inline-flex items-center justify-center ring-2 ring-white">
+              {unread}<span className="sr-only"> непрочитаних</span>
+            </span>
+          )}
+        </button>
+      </div>
+    </article>
+  );
+}

@@ -6,7 +6,10 @@ export function middleware(request: NextRequest) {
   if (pathname.startsWith('/dashboard')) {
     const hasToken = request.cookies.get('has_token')?.value;
     if (!hasToken) {
-      const loginUrl = new URL('/login', request.url);
+      // clone() keeps the basePath, so the preview build redirects to its own /login
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = '/login';
+      loginUrl.search = '';
       loginUrl.searchParams.set('next', pathname);
       return NextResponse.redirect(loginUrl);
     }

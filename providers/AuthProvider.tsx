@@ -8,6 +8,7 @@ interface AuthContextType {
   isLoading: boolean;
   login: (data: TelegramLoginData) => Promise<void>;
   logout: () => void;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -15,6 +16,7 @@ const AuthContext = createContext<AuthContextType>({
   isLoading: true,
   login: async () => {},
   logout: () => {},
+  refreshUser: async () => {},
 });
 
 const ALLOWED_CHAT_IDS = ['229956339', '5609072359'];
@@ -52,14 +54,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(full);
   }, []);
 
+  // Re-read the profile after the user edits it, so the header shows the new name.
+  const refreshUser = useCallback(async () => {
+    try { setUser(await fetchMe()); } catch { /* keep the current user */ }
+  }, []);
+
   const logout = useCallback(() => {
     clearTokens();
     setUser(null);
-    window.location.href = '/login';
+    window.location.href = `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/login`;
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

@@ -6,31 +6,18 @@ import { useRouter } from 'next/navigation';
 import { fetchAuth } from '@/lib/auth';
 import { useAuth } from '@/providers/AuthProvider';
 import { useRole } from './layout';
-import ExpertCard, { type ExpertData } from '@/components/dashboard/ExpertCard';
-import { parseTaskText } from '@/lib/parseTask';
+import OrderCard, { taskState, type TaskSummary } from '@/components/cabinet/OrderCard';
+import { ExpertAvatar, StarIcon } from '@/components/cabinet/ExpertBits';
+import { plural, uah } from '@/lib/cabinet';
 
-interface Task {
-  id: number;
-  subject: string;
-  status: string;
-  deadline: string | null;
+interface Service { code: string; name: string; price_from: number | null; experts: number }
+interface PublicExpert { id: number; name: string; average_rating: number | null; total_tasks: number; recommend_rate: number | null; subjects: { id: number; name: string }[] }
+
+interface Task extends TaskSummary {
   price: string | null;
-  date_add: string;
-  executor_name: string | null;
-  bids_count?: number;
   more?: string;
 }
 
-const POPULAR_SERVICES = [
-  { name: 'Розв\'язання задач', color: '#E8F5E9', accent: '#4CAF50', price: '100' },
-  { name: 'Курсова робота', color: '#E3F2FD', accent: '#2196F3', price: '500' },
-  { name: 'Контрольна робота', color: '#FFF3E0', accent: '#FF9800', price: '200' },
-  { name: 'Реферат', color: '#F3E5F5', accent: '#9C27B0', price: '150' },
-  { name: 'Дипломна робота', color: '#E8EAF6', accent: '#3F51B5', price: '1500' },
-  { name: 'Есе', color: '#FBE9E7', accent: '#FF5722', price: '120' },
-  { name: 'Програмування', color: '#E0F7FA', accent: '#00BCD4', price: '300' },
-  { name: 'Презентація', color: '#FFF9C4', accent: '#FFC107', price: '100' },
-];
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -39,7 +26,8 @@ export default function DashboardPage() {
   const isExecutorView = role === 'executor';
   const [myTasks, setMyTasks] = useState<Task[]>([]);
   const [availableTasks, setAvailableTasks] = useState<Task[]>([]);
-  const [experts, setExperts] = useState<ExpertData[]>([]);
+  const [experts, setExperts] = useState<PublicExpert[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
   const [heroText, setHeroText] = useState('');
 
@@ -51,8 +39,11 @@ export default function DashboardPage() {
       promises.push(fetchAuth<Task[]>('/tasks/available_tasks/').then(setAvailableTasks).catch(() => {}));
     } else {
       promises.push(
-        fetch('/api/v1/public/executors/?limit=6&sort=rating').then(r => r.json())
-          .then((data: { results?: ExpertData[] }) => setExperts(data.results || (Array.isArray(data) ? data as ExpertData[] : [])))
+        fetch('/api/v1/public/executors/?limit=8&sort=rating').then(r => r.json())
+          .then((data: { executors?: PublicExpert[] }) => setExperts(data.executors || []))
+          .catch(() => {}),
+        fetch('/api/v1/public/popular-services/?limit=8').then(r => r.json())
+          .then((data: { items?: Service[] }) => setServices(data.items || []))
           .catch(() => {})
       );
     }
@@ -102,149 +93,114 @@ export default function DashboardPage() {
     );
   }
 
-  /* === CUSTOMER VIEW — Author24-style === */
-  const activeTasks = myTasks.filter(t => ['active', 'published', 'in_progress', 'review'].includes(t.status));
+  /* === CUSTOMER VIEW === */
+  const ORDER_RANK = ['guarantee', 'published', 'in_work', 'confirming', 'moderation', 'draft'];
+  const openTasks = myTasks
+    .filter(t => ORDER_RANK.includes(taskState(t)))
+    .sort((a, b) => ORDER_RANK.indexOf(taskState(a)) - ORDER_RANK.indexOf(taskState(b)) || b.id - a.id);
+  const shownTasks = (openTasks.length ? openTasks : myTasks).slice(0, 3);
+  const canCreate = heroText.trim().length >= 10;
+
+  function goCreate(extra?: Record<string, string>) {
+    const q = new URLSearchParams({ ...(heroText.trim() ? { desc: heroText.trim() } : {}), ...extra });
+    router.push(`/dashboard/orders/new${q.toString() ? `?${q}` : ''}`);
+  }
 
   return (
-    <div className="space-y-10 animate-slide-up">
-      {/* Hero — white card with textarea, like Author24 */}
-      <section className="text-center">
-        <h1 className="text-3xl md:text-4xl font-bold text-[var(--dash-text)] mb-6">
-          Створи завдання
-        </h1>
-        <div className="bg-white rounded-xl border border-[var(--dash-border)] p-5 md:p-6 max-w-2xl mx-auto shadow-sm">
-          <textarea
-            value={heroText}
-            onChange={e => setHeroText(e.target.value)}
-            placeholder="Опиши завдання, наприклад: курсова з економіки..."
-            rows={3}
-            maxLength={1000}
-            className="w-full border border-[var(--dash-border)] rounded-lg p-4 text-base resize-none focus:outline-none focus:ring-2 focus:ring-[var(--dash-accent)]/20 focus:border-[var(--dash-accent)] placeholder:text-gray-400"
-          />
-          <div className="flex items-center justify-between mt-3">
-            <span className="text-[10px] text-[var(--dash-text-muted)]">Максимум 1 000 символів</span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => router.push('/dashboard/orders/new')}
-                className="px-3 py-2 rounded-lg border border-[var(--dash-border)] hover:bg-gray-50 text-sm text-[var(--dash-text-muted)] flex items-center gap-1.5 transition-colors"
-              >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13" /></svg>
+    <div>
+      <section className="cab-card px-5 sm:px-10 pt-10 pb-10">
+        <div className="max-w-5xl mx-auto">
+          <h1 className="text-center font-[family-name:var(--font-heading)] text-[32px] sm:text-[44px] leading-tight font-bold text-[var(--dash-text)]">Створіть завдання</h1>
+          <form className="mt-8 cab-card !shadow-[0_10px_40px_rgb(15_23_42/0.08)] p-5 sm:p-7" onSubmit={e => { e.preventDefault(); if (canCreate) goCreate(); }}>
+            <label htmlFor="quick" className="sr-only">Опишіть завдання</label>
+            <textarea id="quick" value={heroText} onChange={e => setHeroText(e.target.value)} rows={3}
+              placeholder="Розкажіть, що потрібно: наприклад, курсова з економіки на 30 сторінок до 20 грудня"
+              className="w-full resize-none text-[17px] leading-[26px] text-[var(--dash-text)] placeholder:text-[var(--dash-text-muted)] focus:outline-none" />
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <span className="text-[13px] text-[var(--dash-text-muted)] mr-auto">{canCreate ? 'Далі уточнимо предмет, тип роботи і термін' : 'Мінімум 10 символів'}</span>
+              <button type="button" onClick={() => goCreate()} className="cab-btn cab-btn-soft">
+                <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 Прикріпити файл
               </button>
-              <button
-                onClick={() => {
-                  const text = heroText.trim();
-                  if (!text) { router.push('/dashboard/orders/new'); return; }
-                  const parsed = parseTaskText(text);
-                  const p = new URLSearchParams();
-                  if (parsed.subject) p.set('subject', parsed.subject);
-                  if (parsed.subjectName) p.set('subjectName', parsed.subjectName);
-                  if (parsed.workType) p.set('type', parsed.workType);
-                  if (parsed.description) p.set('desc', parsed.description);
-                  if (!parsed.description && text.length <= 110) p.set('desc', text);
-                  router.push(`/dashboard/orders/new?${p.toString()}`);
-                }}
-                className="px-5 py-2 rounded-lg bg-[var(--dash-accent)] hover:bg-[var(--dash-accent-hover)] text-white text-sm font-semibold transition-colors"
-              >
-                Створити завдання
-              </button>
+              <button type="submit" disabled={!canCreate} className="cab-btn cab-btn-primary">Створити завдання</button>
             </div>
-          </div>
-        </div>
-        <div className="flex items-center justify-center gap-6 mt-4 text-xs text-[var(--dash-text-muted)]">
-          <span className="flex items-center gap-1.5">📝 Розмісти завдання</span>
-          <span className="flex items-center gap-1.5">🔍 Обери експерта серед професіоналів</span>
-          <span className="flex items-center gap-1.5">✅ Отримай результат з гарантією</span>
+          </form>
+          <ol className="mt-8 grid gap-4 sm:grid-cols-3 text-[15px] text-[var(--dash-text)]">
+            {['Опишіть завдання', 'Оберіть експерта серед відгуків', 'Отримайте результат з гарантією'].map((step, i) => (
+              <li key={step} className="flex items-center gap-3">
+                <span className="w-9 h-9 shrink-0 rounded-full bg-[var(--dash-accent-bg)] text-[var(--dash-accent)] font-bold flex items-center justify-center">{i + 1}</span>
+                {step}
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
-      {/* Active Tasks */}
-      {activeTasks.length > 0 && (
-        <section>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-[var(--dash-text)]">Активні завдання</h2>
-            <Link href="/dashboard/orders" className="text-sm text-[var(--dash-accent)] hover:underline font-medium">Показати всі →</Link>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {activeTasks.slice(0, 6).map(task => (
-              <Link key={task.id} href={`/dashboard/orders/${task.id}`}
-                className="bg-white rounded-xl border border-[var(--dash-border)] p-4 hover:shadow-md hover:border-[var(--dash-accent-light)] transition-all">
-                <div className="flex items-center gap-2 mb-2">
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                    task.status === 'in_progress' ? 'bg-blue-50 text-blue-700' :
-                    task.status === 'review' ? 'bg-orange-50 text-orange-700' :
-                    'bg-[var(--dash-accent-bg)] text-[var(--dash-accent)]'
-                  }`}>
-                    {task.status === 'in_progress' ? 'В роботі' : task.status === 'review' ? 'На перевірці' : 'Вибір експерта'}
+      <div className="py-10 space-y-12">
+        {shownTasks.length > 0 && (
+          <section aria-labelledby="my-tasks">
+            <div className="flex items-center gap-4 mb-5">
+              <h2 id="my-tasks" className="font-[family-name:var(--font-heading)] text-[28px] font-bold text-[var(--dash-text)]">Ваші завдання</h2>
+              <Link href="/dashboard/orders" className="cab-chip hover:border-[var(--dash-accent)] hover:text-[var(--dash-accent)] uppercase tracking-wide !text-[11px] font-semibold">Усі завдання</Link>
+            </div>
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {shownTasks.map(t => <OrderCard key={t.id} task={t} />)}
+            </div>
+          </section>
+        )}
+
+        {services.length > 0 && (
+          <section aria-labelledby="services">
+            <h2 id="services" className="font-[family-name:var(--font-heading)] text-[28px] font-bold text-[var(--dash-text)] mb-5">Популярні послуги</h2>
+            <div className="flex gap-5 overflow-x-auto scrollbar-hide -mx-4 px-4 pb-2 snap-x">
+              {services.map(s => (
+                <div key={s.code} className="cab-card snap-start shrink-0 w-[260px] p-6 flex flex-col items-center text-center">
+                  <span className="w-16 h-16 rounded-2xl bg-[var(--dash-accent-bg)] text-[var(--dash-accent)] flex items-center justify-center" aria-hidden="true">
+                    <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6}><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z" strokeLinejoin="round" /><path d="M14 3v5h5M9 13h6M9 17h4" strokeLinecap="round" strokeLinejoin="round" /></svg>
                   </span>
+                  <h3 className="mt-4 font-semibold text-[19px] text-[var(--dash-text)]">{s.name}</h3>
+                  {s.price_from ? <p className="mt-1 text-[17px] text-[var(--dash-text)]">від {uah(s.price_from)}</p> : null}
+                  <p className="mt-3 text-[13px] leading-[18px] text-[var(--dash-text-muted)]">
+                    {s.experts} {plural(s.experts, 'експерт виконував', 'експерти виконували', 'експертів виконували')} такі роботи
+                  </p>
+                  <button type="button" onClick={() => router.push(`/dashboard/orders/new?type=${encodeURIComponent(s.code)}`)} className="cab-btn cab-btn-primary mt-5 w-full">Створити завдання</button>
                 </div>
-                <h3 className="text-sm font-semibold text-[var(--dash-text)] line-clamp-2">{task.subject}</h3>
-                <div className="flex items-center justify-between mt-3 text-xs text-[var(--dash-text-muted)]">
-                  {task.deadline && <span>до {new Date(task.deadline).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' })}</span>}
-                  {task.bids_count != null && task.bids_count > 0 && (
-                    <span className="font-medium text-[var(--dash-accent)]">{task.bids_count} відгуків</span>
-                  )}
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Popular Services — like Author24 */}
-      <section>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-[var(--dash-text)]">Популярні послуги</h2>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {POPULAR_SERVICES.slice(0, 8).map(s => (
-            <div key={s.name} className="bg-white rounded-xl border border-[var(--dash-border)] p-4 hover:shadow-md transition-all flex flex-col">
-              <div className="w-12 h-12 rounded-lg mb-3 flex items-center justify-center" style={{ background: s.color }}>
-                <div className="w-6 h-6 rounded" style={{ background: s.accent, opacity: 0.7 }} />
-              </div>
-              <h3 className="text-sm font-semibold text-[var(--dash-text)] mb-1">{s.name}</h3>
-              <p className="text-xs text-[var(--dash-text-muted)] mb-3">від {s.price} ₴</p>
-              <Link href={`/dashboard/orders/new?type=${encodeURIComponent(s.name)}&subject=&subjectName=`}
-                className="mt-auto inline-flex items-center justify-center px-3 py-2 rounded-lg bg-[var(--dash-accent)] hover:bg-[var(--dash-accent-hover)] text-white text-xs font-semibold transition-colors">
-                Створити завдання
-              </Link>
+              ))}
             </div>
-          ))}
-        </div>
-      </section>
+          </section>
+        )}
 
-      {/* Recommended Experts — Author24-style */}
-      {experts.length > 0 && (
-        <section>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-[var(--dash-text)]">Рекомендовані експерти</h2>
-            <Link href="/dashboard/experts" className="text-sm text-[var(--dash-accent)] hover:underline font-medium">Усі експерти →</Link>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {experts.slice(0, 6).map(e => (
-              <ExpertCard
-                key={e.id}
-                expert={e}
-                onProfile={() => router.push(`/dashboard/experts?id=${e.id}`)}
-                onSelect={() => router.push(`/dashboard/experts?id=${e.id}`)}
-                actionLabel="Запросити в завдання"
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* No Tasks CTA */}
-      {myTasks.length === 0 && (
-        <section className="bg-white rounded-xl border border-[var(--dash-border)] p-10 text-center">
-          <div className="text-5xl mb-4">📚</div>
-          <h2 className="text-xl font-bold text-[var(--dash-text)] mb-2">Ще немає завдань</h2>
-          <p className="text-sm text-[var(--dash-text-muted)] mb-5 max-w-md mx-auto">Створіть перше завдання — отримайте відгуки від експертів за 5 хвилин</p>
-          <Link href="/dashboard/orders/new" className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[var(--dash-accent)] hover:bg-[var(--dash-accent-hover)] text-white font-semibold transition-colors">
-            Створити завдання
-          </Link>
-        </section>
-      )}
+        {experts.length > 0 && (
+          <section aria-labelledby="experts">
+            <div className="flex items-center gap-4 mb-5">
+              <h2 id="experts" className="font-[family-name:var(--font-heading)] text-[28px] font-bold text-[var(--dash-text)]">Рекомендовані експерти</h2>
+              <Link href="/dashboard/experts" className="cab-chip hover:border-[var(--dash-accent)] hover:text-[var(--dash-accent)] uppercase tracking-wide !text-[11px] font-semibold">Усі експерти</Link>
+            </div>
+            <div className="flex gap-5 overflow-x-auto scrollbar-hide -mx-4 px-4 pb-2 snap-x">
+              {experts.map(e => (
+                <Link key={e.id} href={`/dashboard/experts?id=${e.id}`} className="cab-card cab-card-hover snap-start shrink-0 w-[300px] p-5 flex flex-col">
+                  <div className="flex items-center gap-3">
+                    <ExpertAvatar name={e.name} size={56} withPill={false} />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[var(--dash-text)] truncate">{e.name}</p>
+                      <p className="text-[13px] text-[var(--dash-text-muted)] flex items-center gap-1">
+                        <StarIcon /> {e.average_rating?.toFixed(1) ?? '—'} · {e.total_tasks} {plural(e.total_tasks, 'робота', 'роботи', 'робіт')}
+                      </p>
+                    </div>
+                  </div>
+                  {e.subjects?.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-1.5">
+                      {e.subjects.slice(0, 3).map(sub => <span key={sub.id} className="cab-chip !h-7">{sub.name}</span>)}
+                      {e.subjects.length > 3 && <span className="cab-chip !h-7">+{e.subjects.length - 3}</span>}
+                    </div>
+                  )}
+                  {e.recommend_rate != null && <p className="mt-auto pt-4 text-[13px] text-[var(--dash-text-muted)]">{Math.round(e.recommend_rate)}% замовників рекомендують</p>}
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }
