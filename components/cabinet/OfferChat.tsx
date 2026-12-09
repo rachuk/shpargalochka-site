@@ -9,6 +9,7 @@ interface OfferChatProps {
   /** Role of the person looking at the chat; their messages go on the right. */
   myRole: 'customer' | 'executor';
   onRead?: () => void;
+  emptyText?: string;
 }
 
 export async function uploadTo(path: string, file: File, extra: Record<string, string> = {}) {
@@ -24,7 +25,7 @@ export async function uploadTo(path: string, file: File, extra: Record<string, s
 }
 
 /** Pre-selection chat with one candidate (Preview_message). */
-export default function OfferChat({ feedbackId, myRole, onRead }: OfferChatProps) {
+export default function OfferChat({ feedbackId, myRole, onRead, emptyText }: OfferChatProps) {
   const load = useCallback(
     () => fetchAuth<{ results: ChatMessage[] }>(`/feedbacks/${feedbackId}/messages/`).then(d => d.results || []),
     [feedbackId]);
@@ -38,6 +39,6 @@ export default function OfferChat({ feedbackId, myRole, onRead }: OfferChatProps
 
   return (
     <ChatPanel chatKey={`offer-${feedbackId}`} load={load} send={send} upload={upload} isMine={isMine}
-      onRead={onRead} emptyText="Напишіть експерту: уточніть деталі, терміни або ціну." />
+      onRead={onRead} emptyText={emptyText ?? "Напишіть експерту: уточніть деталі, терміни або ціну."} />
   );
 }

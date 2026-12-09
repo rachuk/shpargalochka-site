@@ -141,3 +141,83 @@ export function sortOffers(offers: Offer[], sort: OfferSort): Offer[] {
   };
   return [...offers].sort((a, b) => Number(b.is_recommended) - Number(a.is_recommended) || by[sort](a, b));
 }
+
+// --- Executor side -------------------------------------------------------------
+
+export interface MyOffer {
+  id: number;
+  /** What the executor gets. */
+  price_one: number | null;
+  /** What customers see on the offer card. */
+  price_two: number | null;
+  question: string;
+  declined: boolean;
+  chosen: boolean;
+  date_add: string;
+}
+
+export interface OrderRequests {
+  refund?: { percent_customer: number; percent_executor: number; initiator: string | null; mine: boolean };
+  rework?: { initiator: string; mine: boolean; customer_price: number; executor_price: number };
+}
+
+/** A task attachment as the API returns it (FileSerializer). */
+export interface TaskFile { id: number; file_url: string | null; upload: string | null; type_file?: string }
+
+export function fileName(f: TaskFile): string {
+  const raw = (f.upload || f.file_url || '').split('?')[0];
+  return decodeURIComponent(raw.split('/').pop() || 'файл');
+}
+
+/** An order as the executor (or a candidate) sees it. */
+export interface ExecTask {
+  id: number;
+  subject: string;
+  more: string;
+  status: string;
+  raw_status?: string;
+  work_type?: string | null;
+  subject_name?: string | null;
+  deadline: string | null;
+  price: string | null;
+  price_two?: string | number | null;
+  files: TaskFile[];
+  client_id: number | null;
+  client_name?: string | null;
+  executor_id: number | null;
+  executor_name?: string | null;
+  bids_count?: number;
+  date_add: string;
+  requests?: OrderRequests;
+  executor_earning?: number | null;
+  my_offer?: MyOffer | null;
+}
+
+/** An own offer in "Мої відгуки". */
+export interface MyBid {
+  id: number;
+  task_id: number;
+  question: string | null;
+  price_one: string | number | null;
+  price_two: string | number | null;
+  state_refuse: boolean;
+  state_user_cancel: boolean;
+  date_add: string;
+  task_brief: { id: number; subject: string; status: string; deadline: string | null; chosen_me: boolean; chosen_other: boolean } | null;
+}
+
+export function fmtDateTime(iso: string): string {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })}, ${d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+/** "через 2 дн 5 год" / "прострочено" — time left until a deadline. */
+export function timeLeft(iso: string): string {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (ms <= 0) return 'термін минув';
+  const hrs = Math.floor(ms / 3600000);
+  if (hrs < 1) return `${Math.max(1, Math.floor(ms / 60000))} хв`;
+  if (hrs < 48) return `${hrs} год`;
+  const days = Math.floor(hrs / 24);
+  return `${days} ${plural(days, 'день', 'дні', 'днів')}`;
+}

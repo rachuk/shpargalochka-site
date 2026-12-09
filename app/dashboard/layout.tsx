@@ -19,8 +19,8 @@ const NAV_CUSTOMER = [
 ];
 const NAV_EXECUTOR = [
   { href: '/dashboard', label: 'Головна', exact: true },
-  { href: '/dashboard/available', label: 'Біржа замовлень' },
-  { href: '/dashboard/orders', label: 'Мої замовлення' },
+  { href: '/dashboard/available', label: 'Біржа' },
+  { href: '/dashboard/work', label: 'Мої замовлення' },
   { href: '/dashboard/bids', label: 'Мої відгуки' },
 ];
 
@@ -34,6 +34,7 @@ const MOBILE_NAV_CUSTOMER = [
 const MOBILE_NAV_EXECUTOR = [
   { href: '/dashboard', label: 'Головна', icon: 'home' as const, exact: true },
   { href: '/dashboard/available', label: 'Біржа', icon: 'search' as const },
+  { href: '/dashboard/work', label: 'Замовлення', icon: 'orders' as const },
   { href: '/dashboard/chats', label: 'Чати', icon: 'chat' as const },
   { href: '/dashboard/profile', label: 'Профіль', icon: 'profile' as const },
 ];
@@ -79,8 +80,8 @@ function DashboardShell({ children }: { children: ReactNode }) {
 
   const pollUnread = useCallback(async () => {
     try {
-      const data = await fetchAuth<{ total_unread: number }>('/chats/unread_active/');
-      setUnreadCount(data.total_unread || 0);
+      const data = await fetchAuth<{ total?: number; total_unread?: number }>('/chats/unread_active/');
+      setUnreadCount(data?.total ?? data?.total_unread ?? 0);
     } catch { /* ignore */ }
   }, []);
 
@@ -111,14 +112,27 @@ function DashboardShell({ children }: { children: ReactNode }) {
 
   const pollNotifications = useCallback(async () => {
     if (role === 'customer') { await pollCustomerAttention().catch(() => {}); return; }
+    type T = { id: number; subject: string; raw_status?: string; status: string; deadline: string | null;
+      requests?: { refund?: { mine: boolean }; rework?: { mine: boolean } } };
+    type B = { id: number; task_id: number; state_refuse: boolean; task_brief: { subject: string; chosen_me: boolean } | null };
     try {
-      const data = await fetchAuth<{ id: number; question?: string; client_name?: string; executor_name?: string; date_add?: string }[]>('/feedbacks/my/');
-      const items = (Array.isArray(data) ? data : []).slice(0, 5).map(f => ({
-        id: f.id,
-        text: `${f.executor_name || f.client_name || 'Експерт'}: ${f.question?.slice(0, 60) || 'відгук'}`,
-        time: f.date_add ? new Date(f.date_add).toLocaleDateString('uk-UA') : '',
-      }));
-      setNotifications(items);
+      const [tasks, bids] = await Promise.all([
+        fetchAuth<T[]>('/tasks/executor_tasks/').catch(() => [] as T[]),
+        fetchAuth<B[]>('/feedbacks/my/').catch(() => [] as B[]),
+      ]);
+      const items: { id: string; text: string; time: string; href: string }[] = [];
+      for (const t of tasks ?? []) {
+        const st = t.raw_status ?? t.status;
+        const subj = `«${t.subject.slice(0, 40)}»`;
+        if (st === 'confirming') items.push({ id: `c${t.id}`, text: `Замовник оплатив ${subj}. Підтвердьте старт`, time: '', href: `/dashboard/orders/${t.id}` });
+        if (t.requests?.refund && !t.requests.refund.mine) items.push({ id: `rf${t.id}`, text: `Замовник просить перерахунок: ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
+        if (t.requests?.rework && !t.requests.rework.mine) items.push({ id: `rw${t.id}`, text: `Замовник пропонує доопрацювання: ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
+        if (st === 'in_work' && t.deadline && new Date(t.deadline).getTime() - Date.now() < 86400000) items.push({ id: `d${t.id}`, text: `Термін спливає: ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
+      }
+      // Freshly chosen: the offer won, the order waits for the start confirmation above.
+      const chosen = (bids ?? []).filter(b => b.task_brief?.chosen_me).length;
+      if (!items.length && chosen) items.push({ id: 'chosen', text: `Вас обрали в ${chosen} ${chosen === 1 ? 'замовленні' : 'замовленнях'}`, time: '', href: '/dashboard/work' });
+      setNotifications(items.slice(0, 8));
     } catch { /* ignore */ }
   }, [role, pollCustomerAttention]);
 

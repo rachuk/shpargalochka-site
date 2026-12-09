@@ -40,7 +40,7 @@ function fmt(iso: string) {
   return `${d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })}, ${d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}`;
 }
 
-function Modal({ title, onClose, children, busy }: { title: string; onClose: () => void; children: ReactNode; busy?: boolean }) {
+export function Modal({ title, onClose, children, busy }: { title: string; onClose: () => void; children: ReactNode; busy?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
     document.addEventListener('keydown', onKey);
@@ -60,7 +60,7 @@ function Modal({ title, onClose, children, busy }: { title: string; onClose: () 
   );
 }
 
-function Actions({ children }: { children: ReactNode }) {
+export function Actions({ children }: { children: ReactNode }) {
   return <div className="mt-6 flex flex-col-reverse sm:flex-row gap-3 [&>*]:w-full sm:[&>*]:w-auto sm:[&>*]:flex-1">{children}</div>;
 }
 
@@ -205,8 +205,14 @@ export default function OrderWorkspace({ task, myId, onChanged }: Props) {
           </div>
         </header>
         <div className="flex-1 min-h-0">
-          <OrderChat taskId={task.id} myId={myId} peerId={task.executor_id}
-            readOnly={closed ? 'Завдання завершено. Історію листування збережено.' : null} />
+          {state === 'confirming' ? (
+            <p className="h-full flex items-center justify-center text-center px-8 text-[15px] text-[var(--dash-text-muted)]">
+              Чат відкриється, щойно експерт підтвердить старт. Зазвичай це займає до кількох годин.
+            </p>
+          ) : (
+            <OrderChat taskId={task.id} myId={myId} peerId={task.executor_id}
+              readOnly={closed ? 'Завдання завершено. Історію листування збережено.' : null} />
+          )}
         </div>
       </section>
 
@@ -383,14 +389,14 @@ function ReviewForm({ task, busy, onSubmit }: { task: WorkTask; busy: boolean; o
   const given = task.review?.grades ?? {};
   const [grades, setGrades] = useState<Record<string, number>>(() => ({ ...given }) as Record<string, number>);
   const [text, setText] = useState('');
-  const done = CRITERIA.every(([k]) => given[k]) && !!task.review?.text;
+  const done = CRITERIA.every(([k]) => given[k]);
   const complete = CRITERIA.every(([k]) => grades[k]);
 
   if (done) {
     return (
       <section className="cab-card p-5 sm:p-6">
         <p className="font-semibold text-[var(--dash-text)]">Дякуємо за відгук!</p>
-        <p className="mt-1 text-[14px] text-[var(--dash-text-muted)]">«{task.review?.text}»</p>
+        {task.review?.text && <p className="mt-1 text-[14px] text-[var(--dash-text-muted)]">«{task.review.text}»</p>}
       </section>
     );
   }

@@ -12,12 +12,12 @@ import OrderWorkspace, { type WorkTask } from '@/components/cabinet/OrderWorkspa
 import SideDrawer from '@/components/cabinet/SideDrawer';
 import ExpertProfile, { profileForOffer } from '@/components/cabinet/ExpertProfile';
 import CandidatesChat from '@/components/cabinet/CandidatesChat';
+import ExecutorOrderView from '@/components/cabinet/ExecutorOrderView';
 import {
-  isOpenOffer, listedPrice, plural, shortName, sortOffers, uah, SORT_LABELS,
-  type Offer, type OfferSort,
+  fileName, isOpenOffer, listedPrice, plural, shortName, sortOffers, uah, SORT_LABELS,
+  type ExecTask, type Offer, type OfferSort, type TaskFile,
 } from '@/lib/cabinet';
 
-interface TaskFile { id: number; file: string; name: string; }
 
 interface Task {
   id: number;
@@ -181,6 +181,8 @@ export default function OrderDetailPage() {
     );
   }
   if (!task) return null;
+  // Not the customer: an executor looking at the exchange order or working on it.
+  if (!isCustomer && user) return <ExecutorOrderView initial={task as unknown as ExecTask} myId={user.id} />;
 
   const showChat = task.executor_name && (task.status === 'in_progress' || task.status === 'review');
   const inWorkspace = !!task.executor_id && ['confirming', 'in_work', 'guarantee', 'completed', 'refunded'].includes(rawStatus ?? '');
@@ -236,7 +238,7 @@ export default function OrderDetailPage() {
                     <h2 className="text-sm font-semibold text-[var(--dash-text)] mb-2">Файли · {task.files.length}</h2>
                     <div className="flex flex-wrap gap-2">
                       {task.files.map(f => (
-                        <a key={f.id} href={f.file} target="_blank" rel="noopener noreferrer" className="cab-chip !h-9 hover:border-[var(--dash-accent)] hover:text-[var(--dash-accent)]">📎 {f.name}</a>
+                        <a key={f.id} href={f.file_url ?? undefined} target="_blank" rel="noopener noreferrer" className="cab-chip !h-9 max-w-full truncate hover:border-[var(--dash-accent)] hover:text-[var(--dash-accent)]">📎 {fileName(f)}</a>
                       ))}
                     </div>
                   </div>

@@ -11,10 +11,11 @@ interface OrderChatProps {
   peerId: number | null;
   readOnly?: string | null;
   onRead?: () => void;
+  emptyText?: string;
 }
 
 /** Chat with the chosen expert. Messages are relayed to the expert's Telegram topic. */
-export default function OrderChat({ taskId, myId, peerId, readOnly, onRead }: OrderChatProps) {
+export default function OrderChat({ taskId, myId, peerId, readOnly, onRead, emptyText }: OrderChatProps) {
   const load = useCallback(
     () => fetchAuth<{ results: ChatMessage[] }>(`/chats/${taskId}/messages/?limit=100`).then(d => d.results || []),
     [taskId]);
@@ -33,6 +34,6 @@ export default function OrderChat({ taskId, myId, peerId, readOnly, onRead }: Or
   return (
     <ChatPanel chatKey={`order-${taskId}`} load={load} send={send} upload={upload} isMine={isMine}
       thirdPartyLabel={third} readOnly={readOnly} onRead={markRead}
-      emptyText="Напишіть експерту: уточніть деталі або надішліть додаткові матеріали." />
+      emptyText={emptyText ?? "Напишіть експерту: уточніть деталі або надішліть додаткові матеріали."} />
   );
 }

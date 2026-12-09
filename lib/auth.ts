@@ -93,6 +93,8 @@ export async function fetchAuth<T>(path: string, options: RequestInit = {}): Pro
 
   const headers = new Headers(options.headers);
   headers.set('Authorization', `Bearer ${token}`);
+  // A JSON string body without a type goes out as text/plain, which the API rejects (415).
+  if (typeof options.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
 
   let res = await fetch(`${MINIAPP_API}${path}`, { ...options, headers });
 

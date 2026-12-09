@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import ExecutorHome from '@/components/cabinet/ExecutorHome';
 import { useRouter } from 'next/navigation';
 import { fetchAuth } from '@/lib/auth';
 import { useAuth } from '@/providers/AuthProvider';
@@ -25,19 +26,17 @@ export default function DashboardPage() {
   const router = useRouter();
   const isExecutorView = role === 'executor';
   const [myTasks, setMyTasks] = useState<Task[]>([]);
-  const [availableTasks, setAvailableTasks] = useState<Task[]>([]);
   const [experts, setExperts] = useState<PublicExpert[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
   const [heroText, setHeroText] = useState('');
 
   useEffect(() => {
+    if (isExecutorView) { setLoading(false); return; }
     const promises: Promise<void>[] = [
       fetchAuth<Task[]>('/tasks/my_tasks/').then(setMyTasks).catch(() => {}),
     ];
-    if (isExecutorView) {
-      promises.push(fetchAuth<Task[]>('/tasks/available_tasks/').then(setAvailableTasks).catch(() => {}));
-    } else {
+    {
       promises.push(
         fetch('/api/v1/public/executors/?limit=8&sort=rating').then(r => r.json())
           .then((data: { executors?: PublicExpert[] }) => setExperts(data.executors || []))
@@ -59,39 +58,7 @@ export default function DashboardPage() {
   }
 
   /* === EXECUTOR VIEW === */
-  if (isExecutorView) {
-    const counts: Record<string, number> = {};
-    for (const t of myTasks) counts[t.status] = (counts[t.status] || 0) + 1;
-    const newOrders = availableTasks.filter(t => (t.bids_count ?? 0) === 0);
-    const fewBids = availableTasks.filter(t => (t.bids_count ?? 0) > 0 && (t.bids_count ?? 0) < 3);
-    return (
-      <div className="animate-slide-up space-y-5">
-        <div className="flex items-center justify-between">
-          <h1 className="text-xl font-bold text-[var(--dash-text)]">Замовлення для вас</h1>
-          <Link href="/dashboard/available" className="text-sm text-[var(--dash-accent)] hover:underline font-medium">Уся біржа →</Link>
-        </div>
-        {availableTasks.length === 0 ? (
-          <div className="bg-white rounded-xl border border-[var(--dash-border)] p-10 text-center">
-            <p className="text-[var(--dash-text-muted)]">Немає доступних замовлень</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {[...newOrders, ...fewBids].slice(0, 10).map(t => (
-              <Link key={t.id} href={`/dashboard/orders/${t.id}`}
-                className="block bg-white rounded-xl border border-[var(--dash-border)] p-4 hover:shadow-md hover:border-[var(--dash-accent-light)] transition-all">
-                <h4 className="text-sm font-semibold text-[var(--dash-text)] line-clamp-1">{t.subject}</h4>
-                <div className="flex items-center gap-3 mt-2 text-xs text-[var(--dash-text-muted)]">
-                  {t.price && <span className="font-semibold text-[var(--dash-text)]">{t.price} ₴</span>}
-                  {t.deadline && <span>до {new Date(t.deadline).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' })}</span>}
-                  <span>{t.bids_count ?? 0} заявок</span>
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
+  if (isExecutorView) return <ExecutorHome />;
 
   /* === CUSTOMER VIEW === */
   const ORDER_RANK = ['guarantee', 'published', 'in_work', 'confirming', 'moderation', 'draft'];

@@ -1,120 +1,105 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
+import { plural, timeAgo, timeLeft, uah, type MyBid } from '@/lib/cabinet';
 
-interface Bid {
-  id: number;
-  task_id: number;
-  question: string;
-  price_one: string | number;
-  state: number;
-  client_name: string;
-  date_add?: string;
+type Tab = 'waiting' | 'chosen' | 'closed';
+
+function tabOf(b: MyBid): Tab {
+  if (b.task_brief?.chosen_me) return 'chosen';
+  if (b.state_refuse || b.state_user_cancel || b.task_brief?.chosen_other || b.task_brief?.status !== 'published') return 'closed';
+  return 'waiting';
 }
 
-function bidStatus(state: number): { label: string; cls: string; icon: React.ReactNode } {
-  if (state === 1) return {
-    label: 'Прийнято',
-    cls: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-    icon: <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>,
-  };
-  if (state === -1 || state === -2) return {
-    label: 'Відхилено',
-    cls: 'bg-red-50 text-red-700 border border-red-200',
-    icon: <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>,
-  };
-  return {
-    label: 'Очікує',
-    cls: 'bg-amber-50 text-amber-700 border border-amber-200',
-    icon: <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>,
-  };
+function closedReason(b: MyBid): string {
+  if (b.state_refuse) return 'Замовник відхилив відгук';
+  if (b.state_user_cancel) return 'Ви відмовилися';
+  if (b.task_brief?.chosen_other) return 'Обрано іншого експерта';
+  return 'Завдання вже неактуальне';
 }
 
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'waiting', label: 'Чекають рішення' },
+  { key: 'chosen', label: 'Мене обрали' },
+  { key: 'closed', label: 'Архів' },
+];
+
+/** Own offers: waiting for the customer, chosen, or closed. */
 export default function MyBidsPage() {
-  const [bids, setBids] = useState<Bid[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [bids, setBids] = useState<MyBid[] | null>(null);
   const [error, setError] = useState('');
+  const [tab, setTab] = useState<Tab>('waiting');
 
   useEffect(() => {
-    fetchAuth<Bid[]>('/feedbacks/my/')
-      .then(setBids)
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false));
+    fetchAuth<MyBid[]>('/feedbacks/my/').then(d => setBids(d ?? [])).catch(e => setError(e.message));
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="w-8 h-8 border-3 border-[var(--dash-accent)] border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return <div className="dash-card p-5 border-red-200 bg-red-50 text-red-700 text-sm">{error}</div>;
-  }
+  const counts = useMemo(() => {
+    const c: Record<Tab, number> = { waiting: 0, chosen: 0, closed: 0 };
+    (bids ?? []).forEach(b => { c[tabOf(b)] += 1; });
+    return c;
+  }, [bids]);
+  const list = (bids ?? []).filter(b => tabOf(b) === tab);
 
   return (
-    <div className="animate-slide-up">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--dash-text)]">Мої відгуки</h1>
-          <p className="text-sm text-[var(--dash-text-muted)] mt-1">{bids.length} заявок подано</p>
-        </div>
-        <Link href="/dashboard/available" className="dash-btn-primary text-sm">
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-          </svg>
-          Біржа замовлень
-        </Link>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)]">Мої відгуки</h1>
+        <Link href="/dashboard/available" className="cab-btn cab-btn-primary">Шукати завдання</Link>
       </div>
 
-      {bids.length === 0 ? (
-        <div className="dash-card p-12 text-center">
-          <p className="text-[var(--dash-text-muted)] mb-1">У вас ще немає заявок</p>
-          <p className="text-[var(--dash-text-muted)] text-sm opacity-60">Перейдіть на біржу замовлень, щоб знайти роботу</p>
-        </div>
+      <div role="tablist" aria-label="Відгуки" className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1">
+        {TABS.map(t => (
+          <button key={t.key} role="tab" type="button" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+            className={`h-10 px-4 rounded-full text-sm font-semibold border whitespace-nowrap ${tab === t.key ? 'bg-[var(--dash-accent)] text-white border-[var(--dash-accent)]' : 'bg-white text-[var(--dash-text)] border-[var(--dash-border)]'}`}>
+            {t.label}{bids ? ` · ${counts[t.key]}` : ''}
+          </button>
+        ))}
+      </div>
+
+      {error && <p className="rounded-xl bg-red-50 text-red-700 text-sm p-3">{error}</p>}
+
+      {!bids ? (
+        <div className="space-y-3">{[0, 1, 2].map(i => <div key={i} className="skeleton h-24 rounded-[var(--cab-card-radius)]" />)}</div>
+      ) : list.length === 0 ? (
+        <section className="cab-card p-8 text-center">
+          <p className="font-semibold text-lg text-[var(--dash-text)]">
+            {tab === 'waiting' ? 'Немає відгуків, що чекають рішення' : tab === 'chosen' ? 'Вас ще не обрали' : 'Архів порожній'}
+          </p>
+          <p className="mt-1 text-[15px] text-[var(--dash-text-muted)]">Відгукуйтеся на завдання на біржі: чим швидше відгук, тим вищий шанс.</p>
+        </section>
       ) : (
-        <div className="space-y-3">
-          {bids.map(bid => {
-            const st = bidStatus(bid.state);
+        <ul className="space-y-3">
+          {list.map(b => {
+            const t = b.task_brief;
+            const earn = Number(b.price_one) || 0;
             return (
-              <div key={bid.id} className="dash-card p-5 flex flex-col sm:flex-row sm:items-center gap-4">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-3">
-                    <Link href={`/dashboard/orders/${bid.task_id}`}
-                      className="font-semibold text-[var(--dash-text)] hover:text-[var(--dash-accent)] transition-colors truncate">
-                      Замовлення #{bid.task_id}
-                    </Link>
-                    <span className={`dash-badge ${st.cls} gap-1`}>
-                      {st.icon}
-                      {st.label}
-                    </span>
-                  </div>
-                  {bid.question && (
-                    <p className="text-sm text-[var(--dash-text-muted)] mt-1.5 line-clamp-2">{bid.question}</p>
-                  )}
-                  {bid.date_add && (
-                    <p className="text-xs text-[var(--dash-text-muted)] mt-1 opacity-60">
-                      {new Date(bid.date_add).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short', year: 'numeric' })}
+              <li key={b.id}>
+                <Link href={`/dashboard/orders/${b.task_id}`} className="cab-card cab-card-hover block p-5 sm:p-6 no-underline">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[13px] text-[var(--dash-text-muted)]">№{b.task_id} · відгук {timeAgo(b.date_add)}</p>
+                      <h2 className="mt-1 font-semibold text-[16px] leading-6 text-[var(--dash-text)] break-words">{t?.subject ?? 'Завдання'}</h2>
+                    </div>
+                    <p className="text-right shrink-0">
+                      <span className="block font-semibold text-[var(--dash-text)]">{earn ? uah(earn) : 'Договірна'}</span>
+                      {earn > 0 && <span className="block text-[12px] text-[var(--dash-text-muted)]">ви отримаєте</span>}
                     </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-4 shrink-0">
-                  <span className="text-lg font-bold text-[var(--dash-text)]">{bid.price_one} ₴</span>
-                  {bid.state === 1 && (
-                    <Link href={`/dashboard/orders/${bid.task_id}`} className="dash-btn-primary text-xs py-2 px-4">
-                      Перейти до замовлення
-                    </Link>
-                  )}
-                </div>
-              </div>
+                  </div>
+                  <p className="mt-2 text-[13px]">
+                    {tab === 'chosen' ? <span className="font-semibold text-[var(--dash-accent)]">Замовник обрав вас — відкрийте завдання</span>
+                      : tab === 'closed' ? <span className="text-[var(--dash-text-muted)]">{closedReason(b)}</span>
+                      : <span className="text-[var(--dash-text-muted)]">{t?.deadline ? `Здати через ${timeLeft(t.deadline)}` : 'Чекає рішення замовника'}</span>}
+                  </p>
+                </Link>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
+      {bids && bids.length >= 100 && <p className="text-[13px] text-[var(--dash-text-muted)]">Показано останні 100 {plural(100, 'відгук', 'відгуки', 'відгуків')}.</p>}
     </div>
   );
 }

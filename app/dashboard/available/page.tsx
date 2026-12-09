@@ -1,174 +1,143 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
+import { plural, timeAgo, timeLeft, uah, type ExecTask } from '@/lib/cabinet';
 
-interface Task {
-  id: number;
-  subject: string;
-  more: string;
-  deadline: string;
-  price: string | number;
-  date_add: string;
-  bids_count?: number;
+type Filter = 'all' | 'no_bids' | 'few_bids' | 'urgent';
+type Sort = 'new' | 'deadline' | 'budget';
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'Усі' },
+  { key: 'no_bids', label: 'Без відгуків' },
+  { key: 'few_bids', label: 'Менше 3 відгуків' },
+  { key: 'urgent', label: 'Термінові' },
+];
+
+const DAY = 86400000;
+
+function matches(t: ExecTask, f: Filter): boolean {
+  const bids = t.bids_count ?? 0;
+  if (f === 'no_bids') return bids === 0;
+  if (f === 'few_bids') return bids < 3;
+  if (f === 'urgent') return !!t.deadline && new Date(t.deadline).getTime() - Date.now() < 2 * DAY;
+  return true;
 }
 
-export default function AvailableOrdersPage() {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(true);
+/** The exchange: published orders open for offers, newest first. */
+export default function ExchangePage() {
+  const [tasks, setTasks] = useState<ExecTask[] | null>(null);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-
-  const [modalTask, setModalTask] = useState<Task | null>(null);
-  const [bidMessage, setBidMessage] = useState('');
-  const [bidPrice, setBidPrice] = useState('');
-  const [bidSubmitting, setBidSubmitting] = useState(false);
-  const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [sort, setSort] = useState<Sort>('new');
+  const [type, setType] = useState('');
 
   useEffect(() => {
-    fetchAuth<Task[]>('/tasks/available_tasks/')
-      .then(setTasks)
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false));
+    fetchAuth<ExecTask[]>('/tasks/available_tasks/').then(d => setTasks(d ?? [])).catch(e => setError(e.message));
   }, []);
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(t);
-  }, [toast]);
-
-  const filtered = useMemo(
-    () => search ? tasks.filter(t => t.subject.toLowerCase().includes(search.toLowerCase())) : tasks,
-    [tasks, search],
-  );
-
-  async function submitBid() {
-    if (!modalTask) return;
-    setBidSubmitting(true);
-    try {
-      await fetchAuth('/feedbacks/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ task: modalTask.id, question: bidMessage, price_one: Number(bidPrice) }),
-      });
-      setModalTask(null);
-      setBidMessage('');
-      setBidPrice('');
-      setToast({ text: 'Заявку успішно подано!', type: 'success' });
-    } catch (e: unknown) {
-      setToast({ text: e instanceof Error ? e.message : 'Помилка при поданні заявки', type: 'error' });
-    } finally {
-      setBidSubmitting(false);
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="w-8 h-8 border-3 border-[var(--dash-accent)] border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return <div className="dash-card p-5 border-red-200 bg-red-50 text-red-700 text-sm">{error}</div>;
-  }
+  const types = useMemo(() => Array.from(new Set((tasks ?? []).map(t => t.work_type).filter(Boolean) as string[])).sort(), [tasks]);
+  const list = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const out = (tasks ?? []).filter(t => matches(t, filter) && (!type || t.work_type === type)
+      && (!q || `${t.subject} ${t.more} ${t.subject_name ?? ''}`.toLowerCase().includes(q)));
+    const by: Record<Sort, (a: ExecTask, b: ExecTask) => number> = {
+      new: (a, b) => b.date_add.localeCompare(a.date_add),
+      deadline: (a, b) => (a.deadline ?? '9').localeCompare(b.deadline ?? '9'),
+      budget: (a, b) => (Number(b.price) || 0) - (Number(a.price) || 0),
+    };
+    return out.sort(by[sort]);
+  }, [tasks, query, filter, sort, type]);
 
   return (
-    <div className="animate-slide-up">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--dash-text)]">Біржа замовлень</h1>
-          <p className="text-sm text-[var(--dash-text-muted)] mt-1">
-            {tasks.length} {tasks.length === 1 ? 'замовлення доступне' : 'замовлень доступно'}
+          <h1 className="font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)]">Біржа</h1>
+          <p className="mt-1 text-[15px] text-[var(--dash-text-muted)]">
+            {tasks ? `${tasks.length} ${plural(tasks.length, 'завдання чекає', 'завдання чекають', 'завдань чекають')} на відгуки` : 'Завантажуємо завдання…'}
           </p>
         </div>
-        <div className="relative">
-          <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-          </svg>
-          <input type="text" placeholder="Пошук за предметом..." value={search} onChange={e => setSearch(e.target.value)}
-            className="dash-input pl-9 w-full sm:w-72" />
-        </div>
+        <Link href="/dashboard/bids" className="cab-btn cab-btn-soft">Мої відгуки</Link>
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="dash-card p-12 text-center">
-          <p className="text-[var(--dash-text-muted)]">Замовлень не знайдено</p>
-        </div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map(task => (
-            <div key={task.id} className="dash-card p-5 flex flex-col gap-3 hover:shadow-md transition-shadow">
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="font-semibold text-[var(--dash-text)] text-sm leading-snug line-clamp-2 flex-1">
-                  {task.subject}
-                </h3>
-                {task.bids_count !== undefined && task.bids_count > 0 && (
-                  <span className="text-xs text-[var(--dash-text-muted)] bg-[var(--dash-accent-bg)] rounded-full px-2 py-0.5 shrink-0">
-                    {task.bids_count} заявок
-                  </span>
-                )}
-              </div>
-
-              {task.more && (
-                <p className="text-[var(--dash-text-muted)] text-xs leading-relaxed line-clamp-3">{task.more}</p>
-              )}
-
-              <div className="flex items-center justify-between text-xs mt-auto pt-3 border-t border-[var(--dash-border)]">
-                <div className="flex items-center gap-1 text-[var(--dash-text-muted)]">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
-                  </svg>
-                  {new Date(task.deadline).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' })}
-                </div>
-                <span className="font-bold text-[var(--dash-text)] text-base">{task.price} ₴</span>
-              </div>
-
-              <button onClick={() => { setModalTask(task); setBidPrice(String(task.price)); }}
-                className="dash-btn-primary w-full justify-center text-sm py-2.5">
-                Подати заявку
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {modalTask && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setModalTask(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 flex flex-col gap-5 animate-slide-up" onClick={e => e.stopPropagation()}>
-            <div>
-              <h2 className="text-lg font-bold text-[var(--dash-text)]">Подати заявку</h2>
-              <p className="text-sm text-[var(--dash-text-muted)] mt-1 line-clamp-2">{modalTask.subject}</p>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-[var(--dash-text)] mb-1.5">Ваше повідомлення</label>
-              <textarea rows={3} value={bidMessage} onChange={e => setBidMessage(e.target.value)}
-                className="dash-input resize-none" placeholder="Розкажіть, чому ви підходите для цього замовлення..." />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-[var(--dash-text)] mb-1.5">Ваша ціна (₴)</label>
-              <input type="number" min={0} value={bidPrice} onChange={e => setBidPrice(e.target.value)} className="dash-input" />
-            </div>
-            <div className="flex gap-3 mt-1">
-              <button onClick={() => setModalTask(null)} className="dash-btn-secondary flex-1 justify-center">Скасувати</button>
-              <button onClick={submitBid} disabled={bidSubmitting || !bidMessage.trim() || !bidPrice}
-                className="dash-btn-primary flex-1 justify-center">
-                {bidSubmitting ? 'Надсилання...' : 'Надіслати'}
-              </button>
-            </div>
+      <section className="cab-card p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <label className="relative flex-1 min-w-0">
+            <span className="sr-only">Пошук</span>
+            <svg className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-[var(--dash-text-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" strokeLinecap="round" /></svg>
+            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Тема, предмет або слово з опису" className="cab-input w-full pl-12" />
+          </label>
+          <div className="flex gap-3">
+            <select value={type} onChange={e => setType(e.target.value)} aria-label="Тип роботи" className="cab-input flex-1 min-w-0 sm:w-48">
+              <option value="">Усі типи робіт</option>
+              {types.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+            <select value={sort} onChange={e => setSort(e.target.value as Sort)} aria-label="Сортування" className="cab-input flex-1 min-w-0 sm:w-44">
+              <option value="new">Спочатку нові</option>
+              <option value="deadline">Найближчий термін</option>
+              <option value="budget">Більший бюджет</option>
+            </select>
           </div>
         </div>
-      )}
-
-      {toast && (
-        <div className={`fixed bottom-6 right-6 z-50 rounded-xl px-5 py-3.5 text-sm font-medium shadow-lg animate-slide-up ${
-          toast.type === 'success' ? 'bg-[var(--dash-success)] text-white' : 'bg-[var(--dash-danger)] text-white'
-        }`}>
-          {toast.text}
+        <div className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1" role="group" aria-label="Фільтр">
+          {FILTERS.map(f => (
+            <button key={f.key} type="button" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}
+              className={`h-9 px-4 rounded-full text-sm font-semibold border whitespace-nowrap ${filter === f.key ? 'bg-[var(--dash-accent)] text-white border-[var(--dash-accent)]' : 'bg-white text-[var(--dash-text)] border-[var(--dash-border)] hover:border-[var(--dash-accent)]'}`}>
+              {f.label}{tasks && f.key !== 'all' ? ` · ${tasks.filter(t => matches(t, f.key)).length}` : ''}
+            </button>
+          ))}
         </div>
+      </section>
+
+      {error && <p className="rounded-xl bg-red-50 text-red-700 text-sm p-3">{error}</p>}
+
+      {!tasks ? (
+        <div className="space-y-3">{[0, 1, 2, 3].map(i => <div key={i} className="skeleton h-32 rounded-[var(--cab-card-radius)]" />)}</div>
+      ) : list.length === 0 ? (
+        <section className="cab-card p-8 text-center">
+          <p className="font-semibold text-lg text-[var(--dash-text)]">{tasks.length ? 'За цими умовами завдань немає' : 'Нових завдань поки немає'}</p>
+          <p className="mt-1 text-[15px] text-[var(--dash-text-muted)]">
+            {tasks.length ? 'Спробуйте прибрати фільтр або змінити пошук.' : 'Ми надішлемо в Telegram нове завдання з ваших предметів, щойно воно з’явиться.'}
+          </p>
+        </section>
+      ) : (
+        <ul className="space-y-3">
+          {list.map(t => <ExchangeCard key={t.id} task={t} />)}
+        </ul>
       )}
     </div>
+  );
+}
+
+function ExchangeCard({ task }: { task: ExecTask }) {
+  const bids = task.bids_count ?? 0;
+  const urgent = !!task.deadline && new Date(task.deadline).getTime() - Date.now() < 2 * DAY;
+  const offered = !!task.my_offer;
+  return (
+    <li>
+      <Link href={`/dashboard/orders/${task.id}`} className="cab-card cab-card-hover block p-5 sm:p-6 no-underline">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--dash-text-muted)]">
+          <span>{[task.work_type, task.subject_name].filter(Boolean).join(' · ') || 'Завдання'}</span>
+          <span aria-hidden="true">·</span>
+          <span>{timeAgo(task.date_add)}</span>
+          {offered && <span className="ml-auto rounded-full bg-[var(--dash-accent-bg)] text-[var(--dash-accent-hover)] font-semibold px-2.5 py-0.5">Ви відгукнулися</span>}
+        </div>
+        <h2 className="mt-1.5 font-semibold text-[17px] leading-6 text-[var(--dash-text)] break-words">{task.subject}</h2>
+        {task.more && <p className="mt-1 text-[14px] leading-[20px] text-[var(--dash-text-muted)] line-clamp-2 break-words">{task.more}</p>}
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
+          {task.deadline && (
+            <span className={`cab-chip ${urgent ? '!border-red-200 !text-red-700 !bg-red-50' : ''}`}>⏰ {timeLeft(task.deadline)}</span>
+          )}
+          <span className={`cab-chip ${bids === 0 ? '!border-emerald-200 !text-emerald-700 !bg-emerald-50' : ''}`}>
+            {bids === 0 ? 'Ще без відгуків' : `${bids} ${plural(bids, 'відгук', 'відгуки', 'відгуків')}`}
+          </span>
+          {task.files?.length > 0 && <span className="cab-chip">📎 {task.files.length}</span>}
+          <span className="ml-auto font-semibold text-[15px] text-[var(--dash-text)] whitespace-nowrap">{Number(task.price) > 0 ? uah(Number(task.price)) : 'Бюджет договірний'}</span>
+        </div>
+      </Link>
+    </li>
   );
 }
