@@ -100,7 +100,7 @@ export default function ProfilePage() {
       <section className="cab-card p-6 sm:p-7">
         <h2 className="font-semibold text-lg text-[var(--dash-text)]">Сповіщення</h2>
         <p className="mt-2 text-[15px] leading-[22px] text-[var(--dash-text-muted)] max-w-2xl">
-          Нові відгуки, повідомлення експертів і зміни статусу замовлення приходять у Telegram-бот, щоб ви нічого не пропустили навіть із закритим сайтом.
+          Нові відгуки, повідомлення експертів і зміни статусу завдань приходять у Telegram-бот, щоб ви нічого не пропустили навіть із закритим сайтом.
         </p>
         <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="cab-btn cab-btn-outline mt-4">Відкрити бота</a>
       </section>

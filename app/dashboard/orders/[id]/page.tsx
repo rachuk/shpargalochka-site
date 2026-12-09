@@ -8,6 +8,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { Chat } from '@/components/chat/Chat';
 import TaskStatusBadge from '@/components/dashboard/TaskStatusBadge';
 import OfferCard from '@/components/cabinet/OfferCard';
+import OrderWorkspace, { type WorkTask } from '@/components/cabinet/OrderWorkspace';
 import SideDrawer from '@/components/cabinet/SideDrawer';
 import ExpertProfile, { profileForOffer } from '@/components/cabinet/ExpertProfile';
 import CandidatesChat from '@/components/cabinet/CandidatesChat';
@@ -98,22 +99,12 @@ export default function OrderDetailPage() {
   const drawerOffer = drawer ? offers.find(o => o.id === drawer.offerId) ?? null : null;
   const totalUnread = offers.reduce((n, o) => n + (o.chat?.unread ?? 0), 0);
 
+  const onWorkspaceChange = useCallback((t: WorkTask) => setTask(t as unknown as Task), []);
+
   const markRead = useCallback((offerId: number) => {
     setOffers(prev => prev.map(o => (o.id === offerId && o.chat ? { ...o, chat: { ...o.chat, unread: 0 } } : o)));
   }, []);
   const closeDrawer = useCallback(() => setDrawer(null), []);
-
-  async function handleAction(endpoint: string) {
-    setActionLoading(true);
-    try {
-      await fetchAuth(`/tasks/${id}/${endpoint}/`, { method: 'POST' });
-      setTask(await fetchAuth<Task>(`/tasks/${id}/`));
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Помилка');
-    } finally {
-      setActionLoading(false);
-    }
-  }
 
   async function payForOffer(offer: Offer) {
     setActionLoading(true);
@@ -160,6 +151,7 @@ export default function OrderDetailPage() {
   if (!task) return null;
 
   const showChat = task.executor_name && (task.status === 'in_progress' || task.status === 'review');
+  const inWorkspace = !!task.executor_id && ['confirming', 'in_work', 'guarantee', 'completed', 'refunded'].includes(rawStatus ?? '');
   // Like the bot: an amount on the button only when the balance covers it; a card payment
   // gets the payment-system fee added on LiqPay's side.
   const paysFromBalance = !!confirm?.customer_price && Number(user?.balance ?? 0) >= confirm.customer_price;
@@ -250,17 +242,6 @@ export default function OrderDetailPage() {
           </div>
         )}
 
-        {isCustomer && task.status === 'review' && (
-          <div className="cab-card p-5 sm:p-6 mb-6">
-            <p className="font-semibold text-[var(--dash-text)] mb-3">Робота здана на перевірку</p>
-            <div className="flex flex-wrap gap-3">
-              <button onClick={() => handleAction('accept_task')} disabled={actionLoading} className="cab-btn cab-btn-primary">Прийняти роботу</button>
-              <button onClick={() => handleAction('revision_task')} disabled={actionLoading} className="cab-btn cab-btn-outline">На доопрацювання</button>
-            </div>
-            <p className="text-[13px] text-[var(--dash-text-muted)] mt-3">Правки в межах завдання експерт робить безкоштовно.</p>
-          </div>
-        )}
-
         {isSelecting && (
           <section aria-labelledby="choose-heading">
             <div className="flex flex-wrap items-end gap-x-6 gap-y-3 mb-5">
@@ -324,11 +305,11 @@ export default function OrderDetailPage() {
           </section>
         )}
 
-        {isCustomer && task.status === 'in_progress' && !showChat && (
-          <div className="cab-card p-6 text-sm text-[var(--dash-text)]">Експерт підтверджує початок роботи. Чат відкриється, щойно він погодиться.</div>
+        {isCustomer && inWorkspace && user && (
+          <OrderWorkspace task={task as unknown as WorkTask} myId={user.id} onChanged={onWorkspaceChange} />
         )}
 
-        {showChat && (
+        {!isCustomer && showChat && (
           <div className="cab-card overflow-hidden">
             <Chat taskId={Number(id)} className="h-[calc(100vh-260px)] min-h-[480px]" />
           </div>
@@ -379,8 +360,8 @@ export default function OrderDetailPage() {
               <p className="mt-4 text-[13px] text-[var(--dash-text-muted)]">На балансі недостатньо коштів: відкриється оплата карткою через LiqPay.</p>
             )}
             <div className="mt-6 flex flex-col-reverse sm:flex-row gap-3">
-              <button type="button" onClick={() => setConfirm(null)} disabled={actionLoading} className="cab-btn cab-btn-soft flex-1">Скасувати</button>
-              <button type="button" onClick={() => payForOffer(confirm)} disabled={actionLoading} className="cab-btn cab-btn-primary flex-1">
+              <button type="button" onClick={() => setConfirm(null)} disabled={actionLoading} className="cab-btn cab-btn-soft w-full sm:w-auto sm:flex-1">Ще подумаю</button>
+              <button type="button" onClick={() => payForOffer(confirm)} disabled={actionLoading} className="cab-btn cab-btn-primary w-full sm:w-auto sm:flex-1">
                 {actionLoading ? 'Зачекайте…' : paysFromBalance ? `Оплатити з балансу ${uah(confirm.customer_price!)}` : 'Перейти до оплати'}
               </button>
             </div>

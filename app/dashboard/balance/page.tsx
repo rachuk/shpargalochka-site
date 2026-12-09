@@ -32,9 +32,9 @@ function when(iso: string) {
 function note(i: LedgerItem): string {
   switch (i.kind) {
     case 'hold': return 'Гроші заморожені до приймання роботи';
-    case 'price_change': return 'Доплату заморожено разом з оплатою замовлення';
+    case 'price_change': return 'Доплату заморожено разом з оплатою завдання';
     case 'settle': return 'Оплату передано експерту';
-    case 'refund': return i.available > 0 ? 'Кошти повернуто на баланс' : 'Перерахунок за замовленням';
+    case 'refund': return i.available > 0 ? 'Кошти повернуто на баланс' : 'Перерахунок за завданням';
     case 'topup': return 'Оплата карткою через LiqPay';
     default: return '';
   }
@@ -68,15 +68,15 @@ export default function BalancePage() {
           <p className="text-[15px] text-[var(--dash-text-muted)]">Доступний баланс</p>
           <p className="mt-1 font-[family-name:var(--font-heading)] text-[44px] leading-[52px] font-bold text-[var(--dash-text)]">{data ? uah(data.available) : '—'}</p>
           <p className="mt-3 text-[14px] leading-[20px] text-[var(--dash-text-muted)] max-w-md">
-            Ці кошти автоматично підуть на оплату наступного замовлення. Щоб повернути їх на картку, напишіть у{' '}
+            Ці кошти автоматично підуть на оплату наступного завдання. Щоб повернути їх на картку, напишіть у{' '}
             <a href="https://t.me/Shpargalochka_bot" target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--dash-accent)] hover:underline">підтримку</a>.
           </p>
         </section>
         <section className="cab-card p-6 sm:p-7">
-          <p className="text-[15px] text-[var(--dash-text-muted)]">Заморожено під замовлення</p>
+          <p className="text-[15px] text-[var(--dash-text-muted)]">Заморожено під завдання</p>
           <p className="mt-1 font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)]">{data ? uah(data.held) : '—'}</p>
           <p className="mt-3 text-[14px] leading-[20px] text-[var(--dash-text-muted)]">
-            Оплата активних замовлень. Експерт отримає її лише після того, як ви приймете роботу; якщо робота не підійде — кошти повернуться.
+            Оплата активних завдань. Експерт отримає її лише після того, як ви приймете роботу; якщо робота не підійде — кошти повернуться.
           </p>
           {data && data.pending_withdrawal > 0 && (
             <p className="mt-3 text-[14px] text-[var(--dash-text)]">На виведенні: <strong>{uah(data.pending_withdrawal)}</strong></p>

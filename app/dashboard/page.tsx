@@ -117,7 +117,7 @@ export default function DashboardPage() {
               placeholder="Розкажіть, що потрібно: наприклад, курсова з економіки на 30 сторінок до 20 грудня"
               className="w-full resize-none text-[17px] leading-[26px] text-[var(--dash-text)] placeholder:text-[var(--dash-text-muted)] focus:outline-none" />
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <span className="text-[13px] text-[var(--dash-text-muted)] mr-auto">{canCreate ? 'Далі уточнимо предмет, тип роботи і термін' : 'Мінімум 10 символів'}</span>
+              <span className="text-[13px] text-[var(--dash-text-muted)] mr-auto">{canCreate ? 'Далі уточнимо предмет, тип роботи і термін' : 'Напишіть хоча б 10 символів'}</span>
               <button type="button" onClick={() => goCreate()} className="cab-btn cab-btn-soft">
                 <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true"><path d="M21 11l-8.5 8.5a5 5 0 01-7-7L14 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L15 7" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 Прикріпити файл
@@ -163,7 +163,7 @@ export default function DashboardPage() {
                   <p className="mt-3 text-[13px] leading-[18px] text-[var(--dash-text-muted)]">
                     {s.experts} {plural(s.experts, 'експерт виконував', 'експерти виконували', 'експертів виконували')} такі роботи
                   </p>
-                  <button type="button" onClick={() => router.push(`/dashboard/orders/new?type=${encodeURIComponent(s.code)}`)} className="cab-btn cab-btn-primary mt-5 w-full">Створити завдання</button>
+                  <button type="button" onClick={() => router.push(`/dashboard/orders/new?type=${encodeURIComponent(s.code)}`)} className="cab-btn cab-btn-primary mt-5 w-full" aria-label={`Замовити: ${s.name}`}>Замовити</button>
                 </div>
               ))}
             </div>

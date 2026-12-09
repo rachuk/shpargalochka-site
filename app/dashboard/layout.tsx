@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { fetchAuth } from '@/lib/auth';
+import { plural } from '@/lib/cabinet';
 import type { ReactNode } from 'react';
 
 type ActiveRole = 'customer' | 'executor';
@@ -56,7 +57,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<ActiveRole>('customer');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<{ id: number; text: string; time: string }[]>([]);
+  const [notifications, setNotifications] = useState<{ id: string | number; text: string; time: string; href?: string }[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -83,7 +84,33 @@ function DashboardShell({ children }: { children: ReactNode }) {
     } catch { /* ignore */ }
   }, []);
 
+  // Customer: what needs their attention now, each item a link to where to act.
+  const pollCustomerAttention = useCallback(async () => {
+    type T = { id: number; subject: string; raw_status?: string; status: string; bids_count?: number; deadline: string | null;
+      requests?: { refund?: { mine: boolean; initiator: string | null }; rework?: { mine: boolean } }; review?: { grades: Record<string, number> } | null };
+    type C = { id: number | string; executor: { name: string }; unread_count: number; last_message: { created_at: string | null } | null };
+    const [tasks, chats] = await Promise.all([
+      fetchAuth<T[]>('/tasks/my_tasks/').catch(() => [] as T[]),
+      fetchAuth<C[]>('/chats/').catch(() => [] as C[]),
+    ]);
+    const items: { id: string; text: string; time: string; href: string }[] = [];
+    for (const t of tasks) {
+      const st = t.raw_status ?? t.status;
+      const subj = `«${t.subject.slice(0, 40)}»`;
+      if (st === 'guarantee') items.push({ id: `g${t.id}`, text: `Роботу здано: ${subj}. Перевірте й прийміть`, time: '', href: `/dashboard/orders/${t.id}` });
+      if (t.requests?.refund && !t.requests.refund.mine && t.requests.refund.initiator === 'executor') items.push({ id: `rf${t.id}`, text: `Експерт пропонує перерахунок: ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
+      if (t.requests?.rework && !t.requests.rework.mine) items.push({ id: `rw${t.id}`, text: `Експерт пропонує доопрацювання: ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
+      if (st === 'published' && (t.bids_count ?? 0) > 0) items.push({ id: `b${t.id}`, text: `${t.bids_count} ${plural(t.bids_count ?? 0, 'відгук', 'відгуки', 'відгуків')} на ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
+      if (st === 'completed' && t.review && Object.keys(t.review.grades || {}).length < 5) items.push({ id: `r${t.id}`, text: `Оцініть експерта за ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
+    }
+    for (const c of chats) {
+      if (c.unread_count > 0) items.push({ id: `c${c.id}`, text: `${c.unread_count} ${plural(c.unread_count, 'нове повідомлення', 'нові повідомлення', 'нових повідомлень')} від ${c.executor.name.split(' ')[0]}`, time: c.last_message?.created_at ? new Date(c.last_message.created_at).toLocaleDateString('uk-UA') : '', href: `/dashboard/chats?chat=${c.id}` });
+    }
+    setNotifications(items.slice(0, 8));
+  }, []);
+
   const pollNotifications = useCallback(async () => {
+    if (role === 'customer') { await pollCustomerAttention().catch(() => {}); return; }
     try {
       const data = await fetchAuth<{ id: number; question?: string; client_name?: string; executor_name?: string; date_add?: string }[]>('/feedbacks/my/');
       const items = (Array.isArray(data) ? data : []).slice(0, 5).map(f => ({
@@ -93,7 +120,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
       }));
       setNotifications(items);
     } catch { /* ignore */ }
-  }, []);
+  }, [role, pollCustomerAttention]);
 
   useEffect(() => {
     if (!user) return;
@@ -176,14 +203,14 @@ function DashboardShell({ children }: { children: ReactNode }) {
 
           {/* Create task CTA */}
           {!isExecutorView && (
-            <Link href="/dashboard/orders/new" className="hidden md:inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--dash-accent)] hover:bg-[var(--dash-accent-hover)] text-white text-[13px] font-semibold transition-colors shadow-sm">
+            <Link href="/dashboard/orders/new" className="hidden md:inline-flex cab-btn cab-btn-primary !h-10 !px-4 !text-[13px]">
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
               Створити завдання
             </Link>
           )}
 
           {/* Chat icon */}
-          <Link href="/dashboard/chats" className="hidden md:flex relative p-2 rounded-full hover:bg-gray-100 text-[var(--dash-text-muted)] transition-colors">
+          <Link href="/dashboard/chats" aria-label={unreadCount ? `Чати, ${unreadCount} непрочитаних` : 'Чати'} className="hidden md:flex relative p-2 rounded-full hover:bg-gray-100 text-[var(--dash-text-muted)] transition-colors">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" /></svg>
             {unreadCount > 0 && (
               <span className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 flex items-center justify-center px-1">{unreadCount > 99 ? '99+' : unreadCount}</span>
@@ -191,27 +218,34 @@ function DashboardShell({ children }: { children: ReactNode }) {
           </Link>
 
           {/* Notifications bell */}
-          <div className="relative hidden md:block" ref={notifRef}>
-            <button onClick={() => setNotifOpen(v => !v)} className="relative p-2 rounded-full hover:bg-gray-100 text-[var(--dash-text-muted)] transition-colors">
+          <div className="relative" ref={notifRef}>
+            <button onClick={() => setNotifOpen(v => !v)} aria-label={notifications.length ? `Сповіщення, ${notifications.length}` : 'Сповіщення'} aria-expanded={notifOpen} className="relative p-2 rounded-full hover:bg-gray-100 text-[var(--dash-text-muted)] transition-colors">
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" /></svg>
               {notifications.length > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full" />}
             </button>
             {notifOpen && (
-              <div className="absolute right-0 top-full mt-1 w-80 bg-white rounded-2xl border border-[var(--dash-border)] shadow-2xl z-50 animate-slide-up overflow-hidden">
+              <div className="absolute right-0 top-full mt-1 w-[min(20rem,calc(100vw-2rem))] bg-white rounded-2xl border border-[var(--dash-border)] shadow-2xl z-50 animate-slide-up overflow-hidden">
                 <div className="px-4 py-3 border-b border-[var(--dash-border)] flex items-center justify-between">
                   <h3 className="text-sm font-bold text-[var(--dash-text)]">Сповіщення</h3>
                   {notifications.length > 0 && <span className="text-[10px] text-[var(--dash-text-muted)]">{notifications.length}</span>}
                 </div>
                 {notifications.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-sm text-[var(--dash-text-muted)]">Нових сповіщень немає</div>
+                  <div className="px-4 py-8 text-center text-sm text-[var(--dash-text-muted)]">Усе під контролем: нічого не чекає на вашу дію</div>
                 ) : (
                   <div className="max-h-72 overflow-y-auto divide-y divide-[var(--dash-border)]">
-                    {notifications.map(n => (
-                      <div key={n.id} className="px-4 py-3 hover:bg-[var(--dash-accent-bg)] transition-colors cursor-pointer">
-                        <p className="text-sm text-[var(--dash-text)] line-clamp-2">{n.text}</p>
-                        {n.time && <p className="text-[10px] text-[var(--dash-text-muted)] mt-1">{n.time}</p>}
-                      </div>
-                    ))}
+                    {notifications.map(n => {
+                      const body = (
+                        <>
+                          <p className="text-sm text-[var(--dash-text)] line-clamp-2">{n.text}</p>
+                          {n.time && <p className="text-[11px] text-[var(--dash-text-muted)] mt-1">{n.time}</p>}
+                        </>
+                      );
+                      return n.href ? (
+                        <Link key={n.id} href={n.href} onClick={() => setNotifOpen(false)} className="block px-4 py-3 hover:bg-[var(--dash-accent-bg)] transition-colors">{body}</Link>
+                      ) : (
+                        <div key={n.id} className="px-4 py-3">{body}</div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -227,7 +261,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
 
           {/* Avatar dropdown */}
           <div className="relative" ref={dropdownRef}>
-            <button onClick={() => setDropdownOpen(v => !v)} className="flex items-center gap-1.5 rounded-full hover:bg-gray-100 p-1 pr-1.5 transition-colors">
+            <button onClick={() => setDropdownOpen(v => !v)} aria-label="Меню профілю" aria-expanded={dropdownOpen} className="flex items-center gap-1.5 rounded-full hover:bg-gray-100 p-1 pr-1.5 transition-colors">
               {user.avatar ? (
                 <img src={user.avatar} alt="" className="w-8 h-8 rounded-full object-cover ring-2 ring-[var(--dash-border)]" />
               ) : (

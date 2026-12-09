@@ -1,322 +1,128 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
-import { fetchAuth, buildWsUrl, getAccessToken } from '@/lib/auth';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { fetchAuth } from '@/lib/auth';
 import { useAuth } from '@/providers/AuthProvider';
+import { shortName, timeAgo } from '@/lib/cabinet';
+import { ExpertAvatar } from '@/components/cabinet/ExpertBits';
+import OrderChat from '@/components/cabinet/OrderChat';
+import OfferChat from '@/components/cabinet/OfferChat';
+
+interface Person { id: number; name: string }
 
 interface ChatItem {
-  id: number;
+  id: number | string;
   task_id: number;
   task_subject: string;
-  client: { id: number; name: string; avatar?: string } | null;
-  executor: { id: number; name: string; avatar?: string } | null;
-  last_message: { content: string; created_at: string; sender_id: number } | null;
+  is_active: boolean;
+  can_send_messages: boolean;
+  client: Person;
+  executor: Person;
+  last_message: { content: string; created_at: string | null } | null;
   unread_count: number;
-  updated_at: string;
 }
 
-interface Message {
-  id: number;
-  content: string;
-  sender_id: number;
-  sender_name: string;
-  is_read: boolean;
-  created_at: string;
-  file?: { id: number; file_url: string; type_file: string } | null;
+const REFRESH_MS = 15000;
+
+/** Pre-selection chats come as "preview_<offer id>"; order chats by the order id. */
+function offerId(c: ChatItem): number | null {
+  return typeof c.id === 'string' && c.id.startsWith('preview_') ? Number(c.id.slice(8)) : null;
 }
 
-export default function MessengerPage() {
+export default function ChatsPage() {
   const { user } = useAuth();
-  const [chats, setChats] = useState<ChatItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedChat, setSelectedChat] = useState<ChatItem | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [msgLoading, setMsgLoading] = useState(false);
-  const [input, setInput] = useState('');
-  const [sending, setSending] = useState(false);
-  const [connected, setConnected] = useState(false);
-  const [search, setSearch] = useState('');
+  const router = useRouter();
+  const selectedKey = useSearchParams().get('chat');
+  const [chats, setChats] = useState<ChatItem[] | null>(null);
+  const [error, setError] = useState('');
 
-  const wsRef = useRef<WebSocket | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
+  const load = useCallback(() => fetchAuth<ChatItem[]>('/chats/').then(setChats).catch(e => { setError(e.message); setChats([]); }), []);
   useEffect(() => {
-    fetchAuth<ChatItem[]>('/chats/')
-      .then(setChats)
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, []);
+    load();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, REFRESH_MS);
+    return () => clearInterval(t);
+  }, [load]);
 
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, []);
+  const sorted = useMemo(() => [...(chats ?? [])].sort((a, b) =>
+    (b.unread_count - a.unread_count) || (b.last_message?.created_at ?? '').localeCompare(a.last_message?.created_at ?? '')), [chats]);
+  const selected = sorted.find(c => String(c.id) === selectedKey) ?? null;
+  const open = (c: ChatItem) => router.replace(`/dashboard/chats?chat=${c.id}`);
+  const markRead = useCallback(() => {
+    setChats(prev => prev?.map(c => (String(c.id) === selectedKey ? { ...c, unread_count: 0 } : c)) ?? prev);
+  }, [selectedKey]);
 
-  const openChat = useCallback(async (chat: ChatItem) => {
-    setSelectedChat(chat);
-    setMsgLoading(true);
-    setMessages([]);
-
-    if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
-
-    try {
-      const data = await fetchAuth<{ results: Message[]; has_more: boolean }>(`/chats/${chat.task_id}/messages/`);
-      setMessages(data.results);
-      setTimeout(scrollToBottom, 100);
-    } catch (e) { console.error(e); }
-    finally { setMsgLoading(false); }
-
-    const ws = new WebSocket(buildWsUrl(`/chat/${chat.task_id}/`));
-    wsRef.current = ws;
-    ws.onopen = () => setConnected(true);
-    ws.onclose = () => setConnected(false);
-    ws.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      if (data.type === 'message.new') {
-        setMessages(prev => [...prev, data.data]);
-        setTimeout(scrollToBottom, 50);
-      } else if (data.type === 'message.read') {
-        setMessages(prev => prev.map(m =>
-          data.data.message_ids.includes(m.id) ? { ...m, is_read: true } : m
-        ));
-      }
-    };
-
-    setChats(prev => prev.map(c => c.id === chat.id ? { ...c, unread_count: 0 } : c));
-  }, [scrollToBottom]);
-
-  useEffect(() => {
-    return () => { if (wsRef.current) wsRef.current.close(); };
-  }, []);
-
-  const sendMessage = useCallback(() => {
-    const text = input.trim();
-    if (!text || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
-    setSending(true);
-    wsRef.current.send(JSON.stringify({ type: 'message.send', content: text }));
-    setInput('');
-    setSending(false);
-  }, [input]);
-
-  const handleFileUpload = useCallback(async (files: FileList) => {
-    if (!selectedChat) return;
-    for (const file of Array.from(files)) {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('content', file.name);
-      const token = getAccessToken();
-      try {
-        await fetch(`/miniapp/api/v1/chats/${selectedChat.task_id}/messages/upload/`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-          body: formData,
-        });
-      } catch (e) { console.error('Upload failed:', e); }
-    }
-  }, [selectedChat]);
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
-  };
-
-  const filteredChats = search
-    ? chats.filter(c => c.task_subject?.toLowerCase().includes(search.toLowerCase()))
-    : chats;
-
-  function getOtherUser(chat: ChatItem): { name: string; avatar?: string | null } {
-    if (!user) return { name: '?' };
-    if (chat.executor && chat.executor.id !== user.id) return { name: chat.executor.name || '?', avatar: chat.executor.avatar };
-    if (chat.client && chat.client.id !== user.id) return { name: chat.client.name || '?', avatar: chat.client.avatar };
-    if (chat.executor) return { name: chat.executor.name || '?', avatar: chat.executor.avatar };
-    if (chat.client) return { name: chat.client.name || '?', avatar: chat.client.avatar };
-    return { name: '?' };
-  }
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="w-8 h-8 border-3 border-[var(--dash-accent)] border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
+  const peer = (c: ChatItem) => (user && c.client.id === user.id ? c.executor : c.client);
 
   return (
-    <div className="animate-slide-up">
-      <div className="messenger-layout">
-        {/* Left — Chat list */}
-        <div className={`messenger-sidebar ${selectedChat ? 'hidden md:flex' : 'flex'}`}>
-          <div className="p-3 border-b border-[var(--dash-border)]">
-            <h2 className="text-base font-bold text-[var(--dash-text)] mb-2">Чати</h2>
-            <div className="relative">
-              <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-              </svg>
-              <input type="text" placeholder="Пошук..." value={search} onChange={e => setSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 rounded-xl border border-[var(--dash-border)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--dash-accent)]/20 focus:border-[var(--dash-accent)]" />
-            </div>
-          </div>
+    <div className="space-y-5">
+      <h1 className={`font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)] ${selected ? 'hidden md:block' : ''}`}>Чати</h1>
+      {error && <p className="rounded-xl bg-red-50 text-red-700 text-sm p-3">{error}</p>}
 
-          <div className="flex-1 overflow-y-auto chat-scroll">
-            {filteredChats.length === 0 ? (
-              <div className="p-8 text-center">
-                <div className="text-3xl mb-2">💬</div>
-                <p className="text-sm text-[var(--dash-text-muted)]">
-                  {chats.length === 0 ? 'Немає активних чатів' : 'Нічого не знайдено'}
-                </p>
-              </div>
-            ) : (
-              filteredChats.map(chat => {
-                const other = getOtherUser(chat);
-                const isActive = selectedChat?.id === chat.id;
-                const initials = (other.name || '?').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
-                return (
-                  <div key={chat.id}
-                    className={`messenger-chat-item ${isActive ? 'active' : ''}`}
-                    onClick={() => openChat(chat)}>
-                    {other.avatar ? (
-                      <img src={other.avatar} alt="" className="w-11 h-11 rounded-full object-cover shrink-0" />
-                    ) : (
-                      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-[var(--dash-accent)] to-[var(--dash-accent-light)] flex items-center justify-center text-white font-semibold text-sm shrink-0">
-                        {initials}
-                      </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-[var(--dash-text)] truncate">{other.name}</p>
-                        {chat.last_message && (
-                          <span className="text-[10px] text-[var(--dash-text-muted)] shrink-0">
-                            {new Date(chat.last_message.created_at).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-[var(--dash-accent)] truncate mt-0.5 font-medium">{chat.task_subject}</p>
-                      {chat.last_message && (
-                        <p className="text-xs text-[var(--dash-text-muted)] truncate mt-0.5">{chat.last_message.content}</p>
-                      )}
-                    </div>
-                    {chat.unread_count > 0 && (
-                      <span className="bg-[var(--dash-accent)] text-white text-[10px] font-bold rounded-full min-w-[20px] h-5 flex items-center justify-center px-1.5 shrink-0">
-                        {chat.unread_count}
-                      </span>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        {/* Right — Chat area */}
-        <div className={`messenger-chat ${!selectedChat ? 'hidden md:flex' : 'flex'}`}>
-          {!selectedChat ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-              <div className="w-16 h-16 rounded-2xl bg-[var(--dash-accent-bg)] flex items-center justify-center mb-4">
-                <svg className="w-8 h-8 text-[var(--dash-accent)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" />
-                </svg>
-              </div>
-              <h3 className="text-lg font-bold text-[var(--dash-text)] mb-1">Оберіть переписку</h3>
-              <p className="text-sm text-[var(--dash-text-muted)]">Виберіть чат зі списку для спілкування</p>
+      <div className="cab-card overflow-hidden md:grid md:grid-cols-[340px_minmax(0,1fr)] h-[calc(100vh-190px)] min-h-[520px]">
+        <aside className={`border-r border-[var(--dash-border)] overflow-y-auto chat-scroll ${selected ? 'hidden md:block' : ''}`}>
+          {chats === null ? (
+            <div className="p-4 space-y-3">{[0, 1, 2, 3].map(i => <div key={i} className="skeleton h-16 rounded-xl" />)}</div>
+          ) : sorted.length === 0 ? (
+            <div className="p-8 text-center text-[15px] text-[var(--dash-text-muted)]">
+              Тут з’являться розмови з експертами. <Link href="/dashboard/orders/new" className="font-semibold text-[var(--dash-accent)] hover:underline">Створіть завдання</Link> — і експерти почнуть писати.
             </div>
           ) : (
+            <ul>
+              {sorted.map(c => {
+                const p = peer(c);
+                const active = String(c.id) === selectedKey;
+                return (
+                  <li key={String(c.id)}>
+                    <button type="button" onClick={() => open(c)} aria-current={active}
+                      className={`w-full text-left flex gap-3 px-4 py-4 border-b border-[var(--dash-border)] ${active ? 'bg-[var(--dash-accent-bg)]' : 'hover:bg-slate-50'}`}>
+                      <ExpertAvatar name={p.name || 'Експерт'} size={44} withPill={false} />
+                      <span className="flex-1 min-w-0">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[15px] text-[var(--dash-text)] truncate">{shortName(p.name || 'Експерт')}</span>
+                          {c.last_message?.created_at && <span className="text-[11px] text-[var(--dash-text-muted)] shrink-0">{timeAgo(c.last_message.created_at)}</span>}
+                        </span>
+                        <span className="block text-[12px] text-[var(--dash-text-muted)] truncate">№{c.task_id} · {c.task_subject}{offerId(c) ? ' · до вибору' : ''}</span>
+                        <span className="flex items-center justify-between gap-2 mt-0.5">
+                          <span className="text-[13px] text-[var(--dash-text)] truncate">{c.last_message?.content || 'Повідомлень ще немає'}</span>
+                          {c.unread_count > 0 && <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--cab-unread)] text-white text-[11px] font-bold inline-flex items-center justify-center shrink-0">{c.unread_count}</span>}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </aside>
+
+        <section className={`flex-col min-h-0 h-full ${selected ? 'flex' : 'hidden md:flex'}`}>
+          {!selected ? (
+            <div className="m-auto text-center text-[15px] text-[var(--dash-text-muted)] px-6">Оберіть розмову зліва</div>
+          ) : (
             <>
-              {/* Chat header */}
-              <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--dash-border)] bg-white shrink-0">
-                <button onClick={() => setSelectedChat(null)} className="md:hidden p-1 text-[var(--dash-text-muted)]">
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
-                  </svg>
+              <header className="px-4 sm:px-5 py-3 border-b border-[var(--dash-border)] flex items-center gap-3">
+                <button type="button" onClick={() => router.replace('/dashboard/chats')} className="md:hidden w-9 h-9 -ml-1 rounded-full hover:bg-slate-100 flex items-center justify-center" aria-label="До списку чатів">
+                  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 </button>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-[var(--dash-text)] truncate">
-                    {getOtherUser(selectedChat).name}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-[var(--dash-accent)] truncate">{selectedChat.task_subject}</span>
-                    <span className={`w-2 h-2 rounded-full shrink-0 ${connected ? 'bg-[var(--dash-success)]' : 'bg-gray-300'}`} />
-                  </div>
+                <ExpertAvatar name={peer(selected).name || 'Експерт'} size={40} withPill={false} />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-[var(--dash-text)] truncate">{shortName(peer(selected).name || 'Експерт')}</p>
+                  <Link href={`/dashboard/orders/${selected.task_id}`} className="block text-[12px] text-[var(--dash-accent)] hover:underline truncate">№{selected.task_id} · {selected.task_subject}</Link>
                 </div>
-              </div>
-
-              {/* Messages */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-2 chat-scroll">
-                {msgLoading ? (
-                  <div className="flex items-center justify-center py-12">
-                    <div className="w-6 h-6 border-2 border-[var(--dash-accent)] border-t-transparent rounded-full animate-spin" />
-                  </div>
-                ) : messages.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-12 text-center">
-                    <div className="text-3xl mb-2">👋</div>
-                    <p className="text-sm text-[var(--dash-text-muted)]">Напишіть першими</p>
-                  </div>
+              </header>
+              <div className="flex-1 min-h-0">
+                {offerId(selected) ? (
+                  <OfferChat feedbackId={offerId(selected)!} myRole={user && selected.client.id === user.id ? 'customer' : 'executor'} onRead={markRead} />
                 ) : (
-                  messages.map(msg => {
-                    const isMine = msg.sender_id === user?.id;
-                    return (
-                      <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
-                        <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 ${
-                          isMine
-                            ? 'bg-[var(--dash-accent)] text-white rounded-br-md'
-                            : 'bg-white border border-[var(--dash-border)] text-[var(--dash-text)] rounded-bl-md'
-                        }`}>
-                          {!isMine && (
-                            <p className="text-[11px] font-semibold mb-0.5 text-[var(--dash-accent)]">{msg.sender_name}</p>
-                          )}
-                          <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">{msg.content}</p>
-                          {msg.file && (
-                            <a href={msg.file.file_url || '#'} target="_blank" rel="noopener noreferrer"
-                              className={`inline-flex items-center gap-1 text-xs mt-1.5 underline ${isMine ? 'text-white/70' : 'text-[var(--dash-accent)]'}`}>
-                              📎 {(msg.file.file_url || '').split('/').pop() || 'файл'}
-                            </a>
-                          )}
-                          <div className={`flex items-center gap-1.5 mt-1 ${isMine ? 'justify-end' : ''}`}>
-                            <span className={`text-[10px] ${isMine ? 'text-white/60' : 'text-[var(--dash-text-muted)]'}`}>
-                              {new Date(msg.created_at).toLocaleTimeString('uk', { hour: '2-digit', minute: '2-digit' })}
-                            </span>
-                            {isMine && (
-                              <span className={`text-[10px] ${msg.is_read ? 'text-white/80' : 'text-white/40'}`}>
-                                {msg.is_read ? '✓✓' : '✓'}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })
+                  <OrderChat taskId={selected.task_id} myId={user?.id ?? 0} peerId={peer(selected).id}
+                    readOnly={selected.can_send_messages ? null : 'Завдання завершено. Історію листування збережено.'} onRead={markRead} />
                 )}
-                <div ref={messagesEndRef} />
-              </div>
-
-              {/* Input */}
-              <div className="border-t border-[var(--dash-border)] p-3 bg-white shrink-0">
-                <div className="flex items-end gap-2">
-                  <button onClick={() => fileInputRef.current?.click()}
-                    className="shrink-0 p-2.5 text-[var(--dash-text-muted)] hover:text-[var(--dash-accent)] hover:bg-[var(--dash-accent-bg)] rounded-xl transition-colors">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13" />
-                    </svg>
-                  </button>
-                  <input ref={fileInputRef} type="file" multiple className="hidden"
-                    onChange={e => e.target.files && handleFileUpload(e.target.files)} />
-                  <textarea
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    placeholder="Написати повідомлення..."
-                    rows={1}
-                    className="flex-1 resize-none rounded-xl border border-[var(--dash-border)] px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--dash-accent)]/20 focus:border-[var(--dash-accent)] transition-all"
-                  />
-                  <button onClick={sendMessage} disabled={!input.trim() || sending}
-                    className="shrink-0 p-2.5 bg-[var(--dash-accent)] text-white rounded-xl hover:bg-[var(--dash-accent-hover)] disabled:opacity-30 transition-colors">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
-                    </svg>
-                  </button>
-                </div>
               </div>
             </>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );
