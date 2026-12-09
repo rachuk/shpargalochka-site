@@ -21,7 +21,7 @@ const NAV_EXECUTOR = [
   { href: '/dashboard', label: 'Головна', exact: true },
   { href: '/dashboard/available', label: 'Біржа' },
   { href: '/dashboard/work', label: 'Мої замовлення' },
-  { href: '/dashboard/bids', label: 'Мої відгуки' },
+  { href: '/dashboard/bids', label: 'Мої заявки' },
 ];
 
 const MOBILE_NAV_CUSTOMER = [
@@ -302,6 +302,10 @@ function DashboardShell({ children }: { children: ReactNode }) {
                   <svg className="w-4 h-4 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M18 7.5v3m0 0v3m0-3h3m-3 0h-3M12.75 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zM3 19.235v-.11a6.375 6.375 0 0112.75 0v.109A12.318 12.318 0 019.374 21C7.043 21 4.862 20.355 3 19.235z" /></svg>
                   Запросити друзів
                 </Link>
+                <a href="https://t.me/Shparg_admin" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-accent-bg)] transition-colors">
+                  <svg className="w-4 h-4 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><circle cx="12" cy="12" r="9" /><path strokeLinecap="round" strokeLinejoin="round" d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.2M12 17h.01" /></svg>
+                  Допомога
+                </a>
                 {canSwitchRole && (
                   <button onClick={() => { toggleRole(); setDropdownOpen(false); }} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-accent-bg)] transition-colors">
                     <svg className="w-4 h-4 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" /></svg>

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
-import { uah } from '@/lib/cabinet';
+import { uah, type ExecTask } from '@/lib/cabinet';
+import { useRole } from '../layout';
 
 interface LedgerItem {
   id: number;
@@ -43,7 +44,9 @@ function when(iso: string) {
 }
 
 /** What a statement line means for the customer, in one short sentence. */
-function note(i: LedgerItem): string {
+function note(i: LedgerItem, executor: boolean): string {
+  if (i.kind === 'settle' && i.available > 0) return 'Оплату за завдання зараховано на баланс';
+  if (i.kind === 'refund' && executor && i.available > 0) return 'Ваша частина за перерахунком';
   switch (i.kind) {
     case 'hold': return 'Гроші заморожені до приймання роботи';
     case 'price_change': return 'Доплату заморожено разом з оплатою завдання';
@@ -165,9 +168,21 @@ function Withdraw({ data, onDone }: { data: Ledger; onDone: (msg: string) => voi
 }
 
 export default function BalancePage() {
+  const { role } = useRole();
   const [data, setData] = useState<Ledger | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [expected, setExpected] = useState<number | null>(null);
+  const isExecutor = role === 'executor';
+
+  // The executor's money on its way: orders confirmed, in work or under the customer's check.
+  useEffect(() => {
+    if (!isExecutor) return;
+    fetchAuth<ExecTask[]>('/tasks/executor_tasks/')
+      .then(list => setExpected((list ?? []).filter(t => ['confirming', 'in_work', 'guarantee'].includes(t.raw_status ?? t.status))
+        .reduce((s, t) => s + (t.executor_earning ?? 0), 0)))
+      .catch(() => setExpected(0));
+  }, [isExecutor]);
 
   const load = useCallback(() => {
     fetchAuth<Ledger>('/clients/ledger/?limit=100').then(d => d && setData(d)).catch(e => setError(e.message));
@@ -184,16 +199,28 @@ export default function BalancePage() {
           <p className="text-[15px] text-[var(--dash-text-muted)]">Доступний баланс</p>
           <p className="mt-1 font-[family-name:var(--font-heading)] text-[44px] leading-[52px] font-bold text-[var(--dash-text)]">{data ? uah(data.available) : '—'}</p>
           <p className="mt-3 text-[14px] leading-[20px] text-[var(--dash-text-muted)] max-w-md">
-            Ці кошти підуть на оплату наступного завдання. Якщо вони вам не потрібні, виведіть їх на картку нижче.
+            {role === 'executor'
+              ? 'Зароблені кошти: виведіть їх на картку нижче або сплатіть ними власне завдання.'
+              : 'Ці кошти підуть на оплату наступного завдання. Якщо вони вам не потрібні, виведіть їх на картку нижче.'}
           </p>
         </section>
-        <section className="cab-card p-6 sm:p-7">
-          <p className="text-[15px] text-[var(--dash-text-muted)]">Заморожено під завдання</p>
-          <p className="mt-1 font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)]">{data ? uah(data.held) : '—'}</p>
-          <p className="mt-3 text-[14px] leading-[20px] text-[var(--dash-text-muted)]">
-            Оплата активних завдань. Експерт отримає її лише після того, як ви приймете роботу; якщо робота не підійде — кошти повернуться.
-          </p>
-        </section>
+        {isExecutor && !(data && data.held > 0) ? (
+          <section className="cab-card p-6 sm:p-7">
+            <p className="text-[15px] text-[var(--dash-text-muted)]">Очікується за замовлення в роботі</p>
+            <p className="mt-1 font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)]">{expected == null ? '—' : uah(expected)}</p>
+            <p className="mt-3 text-[14px] leading-[20px] text-[var(--dash-text-muted)]">
+              Надійде на баланс, щойно замовник прийме роботу або закінчиться гарантійний термін. <Link href="/dashboard/work" className="font-semibold text-[var(--dash-accent)] hover:underline">Мої замовлення</Link>
+            </p>
+          </section>
+        ) : (
+          <section className="cab-card p-6 sm:p-7">
+            <p className="text-[15px] text-[var(--dash-text-muted)]">Заморожено під завдання</p>
+            <p className="mt-1 font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)]">{data ? uah(data.held) : '—'}</p>
+            <p className="mt-3 text-[14px] leading-[20px] text-[var(--dash-text-muted)]">
+              Оплата ваших активних завдань. Експерт отримає її лише після того, як ви приймете роботу; якщо робота не підійде — кошти повернуться.
+            </p>
+          </section>
+        )}
       </div>
 
       {notice && <p role="status" className="rounded-xl bg-emerald-50 text-emerald-800 text-[15px] p-4">{notice}</p>}
@@ -234,7 +261,7 @@ export default function BalancePage() {
                     {i.label}
                     {i.task_id && <> · <Link href={`/dashboard/orders/${i.task_id}`} className="text-[var(--dash-accent)] hover:underline">№{i.task_id}</Link></>}
                   </p>
-                  <p className="text-[13px] text-[var(--dash-text-muted)]">{[when(i.created_at), note(i)].filter(Boolean).join(' · ')}</p>
+                  <p className="text-[13px] text-[var(--dash-text-muted)]">{[when(i.created_at), note(i, isExecutor)].filter(Boolean).join(' · ')}</p>
                 </div>
                 <div className="text-right text-[15px] leading-[22px]">
                   {i.available !== 0 && <div><Amount value={i.available} /></div>}

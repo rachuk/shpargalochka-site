@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
-import { plural, timeAgo, timeLeft, uah, type MyBid } from '@/lib/cabinet';
+import { timeAgo, timeLeft, uah, type MyBid } from '@/lib/cabinet';
 
 type Tab = 'waiting' | 'chosen' | 'closed';
 
@@ -14,7 +14,7 @@ function tabOf(b: MyBid): Tab {
 }
 
 function closedReason(b: MyBid): string {
-  if (b.state_refuse) return 'Замовник відхилив відгук';
+  if (b.state_refuse) return 'Замовник відхилив заявку';
   if (b.state_user_cancel) return 'Ви відмовилися';
   if (b.task_brief?.chosen_other) return 'Обрано іншого експерта';
   return 'Завдання вже неактуальне';
@@ -46,11 +46,11 @@ export default function MyBidsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)]">Мої відгуки</h1>
+        <h1 className="font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)]">Мої заявки</h1>
         <Link href="/dashboard/available" className="cab-btn cab-btn-primary">Шукати завдання</Link>
       </div>
 
-      <div role="tablist" aria-label="Відгуки" className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1">
+      <div role="tablist" aria-label="Заявки" className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1">
         {TABS.map(t => (
           <button key={t.key} role="tab" type="button" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
             className={`h-10 px-4 rounded-full text-sm font-semibold border whitespace-nowrap ${tab === t.key ? 'bg-[var(--dash-accent)] text-white border-[var(--dash-accent)]' : 'bg-white text-[var(--dash-text)] border-[var(--dash-border)]'}`}>
@@ -66,9 +66,9 @@ export default function MyBidsPage() {
       ) : list.length === 0 ? (
         <section className="cab-card p-8 text-center">
           <p className="font-semibold text-lg text-[var(--dash-text)]">
-            {tab === 'waiting' ? 'Немає відгуків, що чекають рішення' : tab === 'chosen' ? 'Вас ще не обрали' : 'Архів порожній'}
+            {tab === 'waiting' ? 'Немає заявок, що чекають рішення' : tab === 'chosen' ? 'Вас ще не обрали' : 'Архів порожній'}
           </p>
-          <p className="mt-1 text-[15px] text-[var(--dash-text-muted)]">Відгукуйтеся на завдання на біржі: чим швидше відгук, тим вищий шанс.</p>
+          <p className="mt-1 text-[15px] text-[var(--dash-text-muted)]">Подавайте заявки на біржі: що швидше заявка, то вищий шанс, що оберуть саме вас.</p>
         </section>
       ) : (
         <ul className="space-y-3">
@@ -80,7 +80,7 @@ export default function MyBidsPage() {
                 <Link href={`/dashboard/orders/${b.task_id}`} className="cab-card cab-card-hover block p-5 sm:p-6 no-underline">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-[13px] text-[var(--dash-text-muted)]">№{b.task_id} · відгук {timeAgo(b.date_add)}</p>
+                      <p className="text-[13px] text-[var(--dash-text-muted)]">№{b.task_id} · заявка {timeAgo(b.date_add)}</p>
                       <h2 className="mt-1 font-semibold text-[16px] leading-6 text-[var(--dash-text)] break-words">{t?.subject ?? 'Завдання'}</h2>
                     </div>
                     <p className="text-right shrink-0">
@@ -99,7 +99,7 @@ export default function MyBidsPage() {
           })}
         </ul>
       )}
-      {bids && bids.length >= 100 && <p className="text-[13px] text-[var(--dash-text-muted)]">Показано останні 100 {plural(100, 'відгук', 'відгуки', 'відгуків')}.</p>}
+      {bids && bids.length >= 100 && <p className="text-[13px] text-[var(--dash-text-muted)]">Показано останні 100 заявок.</p>}
     </div>
   );
 }

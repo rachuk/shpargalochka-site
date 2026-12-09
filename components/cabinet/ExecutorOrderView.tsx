@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
 import { fileName, fmtDateTime, plural, timeAgo, timeLeft, uah, type ExecTask } from '@/lib/cabinet';
 import ExecutorWorkspace from './ExecutorWorkspace';
+import { ClipIcon } from './Icons';
 import OfferChat from './OfferChat';
 import SideDrawer from './SideDrawer';
 
@@ -64,7 +65,7 @@ function Files({ task }: { task: ExecTask }) {
     <div className="flex flex-wrap gap-2">
       {task.files.map(f => (
         <a key={f.id} href={f.file_url ?? undefined} target="_blank" rel="noopener noreferrer"
-          className="cab-chip !h-9 max-w-full truncate hover:border-[var(--dash-accent)] hover:text-[var(--dash-accent)]">📎 {fileName(f)}</a>
+          className="cab-chip !h-9 max-w-full gap-1.5 hover:border-[var(--dash-accent)] hover:text-[var(--dash-accent)]"><ClipIcon /><span className="truncate">{fileName(f)}</span></a>
       ))}
     </div>
   );
@@ -84,16 +85,23 @@ function ExchangeOrder({ task, onChanged }: { task: ExecTask; onChanged: (t: Exe
         <h1 className="mt-1 font-[family-name:var(--font-heading)] text-2xl sm:text-[28px] leading-tight font-bold text-[var(--dash-text)] break-words">{task.subject}</h1>
         <Meta task={task} />
         <p className="mt-2 flex flex-wrap gap-2 text-[13px]">
-          <span className="cab-chip">{task.bids_count ? `${task.bids_count} ${plural(task.bids_count, 'відгук', 'відгуки', 'відгуків')}` : 'Ще без відгуків'}</span>
+          <span className="cab-chip">{task.bids_count ? `${task.bids_count} ${plural(task.bids_count, 'заявка', 'заявки', 'заявок')}` : 'Ще без заявок'}</span>
           <span className="cab-chip">Опубліковано {timeAgo(task.date_add)}</span>
           {task.deadline && <span className="cab-chip">Залишилось {timeLeft(task.deadline)}</span>}
+          {task.customer_stats && (
+            task.customer_stats.worked_with_me
+              ? <span className="cab-chip !border-amber-200 !bg-amber-50 !text-amber-800">Ви вже працювали з цим замовником</span>
+              : <span className="cab-chip">{task.customer_stats.orders_done
+                  ? `Замовник: ${task.customer_stats.orders_done} ${plural(task.customer_stats.orders_done, 'завершене завдання', 'завершені завдання', 'завершених завдань')}`
+                  : 'Замовник новий на платформі'}</span>
+          )}
         </p>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] items-start">
         <section className="cab-card p-5 sm:p-6 space-y-4 min-w-0">
           <h2 className="font-semibold text-lg text-[var(--dash-text)]">Опис завдання</h2>
-          <p className="text-[15px] leading-[23px] text-[var(--dash-text)] whitespace-pre-wrap break-words">{task.more || 'Замовник не додав опису. Уточніть деталі в чаті після відгуку.'}</p>
+          <p className="text-[15px] leading-[23px] text-[var(--dash-text)] whitespace-pre-wrap break-words">{task.more || 'Замовник не додав опису. Подайте заявку й уточніть деталі в чаті із замовником.'}</p>
           {task.files?.length > 0 && (
             <div>
               <h3 className="text-sm font-semibold text-[var(--dash-text)] mb-2">Файли замовника · {task.files.length}</h3>
@@ -108,7 +116,7 @@ function ExchangeOrder({ task, onChanged }: { task: ExecTask; onChanged: (t: Exe
         <aside className="space-y-4">
           {offer?.declined ? (
             <section className="cab-card p-5 sm:p-6">
-              <p className="font-semibold text-[var(--dash-text)]">Замовник відхилив ваш відгук</p>
+              <p className="font-semibold text-[var(--dash-text)]">Замовник відхилив вашу заявку</p>
               <p className="mt-1 text-[14px] text-[var(--dash-text-muted)]">Таке буває: подивіться інші завдання на біржі.</p>
               <Link href="/dashboard/available" className="cab-btn cab-btn-soft w-full mt-4">До біржі</Link>
             </section>
@@ -123,7 +131,7 @@ function ExchangeOrder({ task, onChanged }: { task: ExecTask; onChanged: (t: Exe
             </section>
           )}
           <section className="cab-card p-5 text-[13px] leading-[19px] text-[var(--dash-text-muted)]">
-            Оплата приходить через платформу: замовник платить наперед, гроші заморожені до приймання роботи. Не передавайте контакти — так угоду захищає гарантія.
+            Замовник платить наперед: гроші заморожені на платформі, доки він не прийме роботу. Спілкуйтеся тут і не передавайте контакти — так угоду захищає гарантія.
           </section>
         </aside>
       </div>
@@ -176,7 +184,7 @@ function OfferForm({ task, onChanged }: { task: ExecTask; onChanged: (t: ExecTas
       const fresh = await fetchAuth<ExecTask>(`/tasks/${task.id}/`);
       if (fresh) onChanged(fresh);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Не вдалося надіслати відгук');
+      setError(err instanceof Error ? err.message : 'Не вдалося надіслати заявку');
     } finally {
       setBusy(false);
     }
@@ -184,7 +192,7 @@ function OfferForm({ task, onChanged }: { task: ExecTask; onChanged: (t: ExecTas
 
   return (
     <form onSubmit={submit} className="cab-card p-5 sm:p-6">
-      <h2 className="font-semibold text-lg text-[var(--dash-text)]">Ваш відгук</h2>
+      <h2 className="font-semibold text-lg text-[var(--dash-text)]">Ваша заявка</h2>
       <label htmlFor="offer-price" className="mt-4 block text-[15px] font-semibold text-[var(--dash-text)]">Я зроблю за</label>
       <div className="relative mt-2">
         <input id="offer-price" inputMode="numeric" value={price} disabled={negotiable}
@@ -193,7 +201,7 @@ function OfferForm({ task, onChanged }: { task: ExecTask; onChanged: (t: ExecTas
         <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--dash-text-muted)]" aria-hidden="true">₴</span>
       </div>
       <p id="offer-price-hint" className="mt-1.5 text-[13px] text-[var(--dash-text-muted)]" aria-live="polite">
-        {negotiable ? 'Ціну узгодите із замовником у чаті.' : shown ? `Замовник побачить: ${uah(shown)} (з комісією сервісу)` : 'Це сума, яку ви отримаєте на баланс.'}
+        {negotiable ? 'Ціну узгодите із замовником у чаті.' : shown ? `Замовник побачить: ${uah(shown)} — з комісією сервісу` : 'Сума, яку ви отримаєте. Комісію сервісу замовник сплачує зверху.'}
       </p>
       <label className="mt-3 flex items-center gap-2 text-[14px] text-[var(--dash-text)]">
         <input type="checkbox" checked={negotiable} onChange={e => setNegotiable(e.target.checked)} className="w-4 h-4 accent-[var(--dash-accent)]" />
@@ -204,7 +212,7 @@ function OfferForm({ task, onChanged }: { task: ExecTask; onChanged: (t: ExecTas
         placeholder="Чому саме ви: досвід з цієї теми, як підійдете до роботи, коли зможете здати."
         className="mt-2 w-full rounded-xl border border-transparent bg-slate-50 px-4 py-3 text-[15px] leading-[22px] focus:outline-none focus:bg-white focus:border-[var(--dash-accent)] resize-y" />
       {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
-      <button type="submit" disabled={busy} className="cab-btn cab-btn-primary w-full mt-4">{busy ? 'Надсилаємо…' : 'Відгукнутися'}</button>
+      <button type="submit" disabled={busy} className="cab-btn cab-btn-primary w-full mt-4">{busy ? 'Надсилаємо…' : 'Подати заявку'}</button>
     </form>
   );
 }
@@ -236,7 +244,7 @@ function MyOfferCard({ task, onChanged, onChat, editable }: { task: ExecTask; on
   return (
     <section className="cab-card p-5 sm:p-6 border-2 !border-[var(--color-brand-100)]">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-semibold text-lg text-[var(--dash-text)]">Ваш відгук</h2>
+        <h2 className="font-semibold text-lg text-[var(--dash-text)]">Ваша заявка</h2>
         <span className="text-[12px] font-semibold rounded-full bg-[var(--dash-accent-bg)] text-[var(--dash-accent-hover)] px-2.5 py-1">Чекає рішення</span>
       </div>
       {!editing ? (
@@ -250,7 +258,7 @@ function MyOfferCard({ task, onChanged, onChat, editable }: { task: ExecTask; on
             </> : null}
           </dl>
           {offer.question && <p className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-[14px] leading-[20px] text-[var(--dash-text)] whitespace-pre-wrap">{offer.question}</p>}
-          <p className="mt-3 text-[13px] text-[var(--dash-text-muted)]">Надіслано {timeAgo(offer.date_add)}. Ми повідомимо в Telegram, щойно замовник вас обере.</p>
+          <p className="mt-3 text-[13px] text-[var(--dash-text-muted)]">Надіслано {timeAgo(offer.date_add)}. Коли замовник вас обере, ми повідомимо в Telegram.</p>
           <div className="mt-4 flex flex-col gap-2">
             <button type="button" onClick={onChat} className="cab-btn cab-btn-primary w-full">Написати замовнику</button>
             {editable && <button type="button" onClick={() => setEditing(true)} className="cab-btn cab-btn-soft w-full">Змінити ціну або коментар</button>}

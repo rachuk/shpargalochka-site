@@ -305,7 +305,7 @@ export default function OrderWorkspace({ task, myId, onChanged }: Props) {
       )}
       {dialog === 'refund' && <RefundDialog paid={paid} busy={busy} error={error} onClose={() => setDialog(null)}
         onSubmit={p => run('refund', { percent: p }, 'Запит на перерахунок надіслано експерту.')} />}
-      {dialog === 'rework' && <ReworkDialog busy={busy} error={error} onClose={() => setDialog(null)} quote={quote}
+      {dialog === 'rework' && <ReworkDialog busy={busy} error={error} onClose={() => setDialog(null)} quote={quote} deadline={task.deadline}
         onSubmit={body => run('rework', body, 'Запит на доопрацювання надіслано експерту.')} />}
       {dialog === 'admin' && (
         <Modal title="Покликати адміністратора?" onClose={() => setDialog(null)} busy={busy}>
@@ -341,13 +341,25 @@ function RefundDialog({ paid, busy, error, onClose, onSubmit }: { paid: number; 
   );
 }
 
-function ReworkDialog({ busy, error, onClose, onSubmit, quote }: {
+function isoDay(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function ReworkDialog({ busy, error, onClose, onSubmit, quote, deadline }: {
   busy: boolean; error: string; onClose: () => void;
-  onSubmit: (body: { price: string; extend_days?: number }) => void;
+  onSubmit: (body: { price: string; extend_days?: number; date?: string }) => void;
   quote: (price: string) => Promise<number | null>;
+  deadline: string | null;
 }) {
   const [price, setPrice] = useState('');
-  const [days, setDays] = useState(0);
+  const [days, setDays] = useState<number | 'date'>(0);
+  // As the bot's calendar: from the day after both today and the current deadline.
+  const minDate = (() => {
+    const base = new Date(Math.max(Date.now(), deadline ? new Date(deadline).getTime() : 0));
+    base.setDate(base.getDate() + 1);
+    return isoDay(base);
+  })();
+  const [date, setDate] = useState(minDate);
   const [total, setTotal] = useState<number | null>(null);
 
   useEffect(() => {
@@ -370,16 +382,22 @@ function ReworkDialog({ busy, error, onClose, onSubmit, quote }: {
       <fieldset className="mt-5">
         <legend className="text-[15px] font-semibold text-[var(--dash-text)]">Термін</legend>
         <div className="mt-2 flex flex-wrap gap-2">
-          {[[0, 'Без змін'], [1, '+1 день'], [3, '+3 дні'], [7, '+7 днів']].map(([d, label]) => (
-            <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d as number)}
+          {([[0, 'Без змін'], [1, '+1 день'], [3, '+3 дні'], [7, '+7 днів'], ['date', 'Своя дата']] as [number | 'date', string][]).map(([d, label]) => (
+            <button key={String(d)} type="button" aria-pressed={days === d} onClick={() => setDays(d)}
               className={`h-10 px-4 rounded-full text-sm font-semibold border ${days === d ? 'bg-[var(--dash-accent)] text-white border-[var(--dash-accent)]' : 'bg-white text-[var(--dash-text)] border-[var(--dash-border)]'}`}>{label}</button>
           ))}
         </div>
+        {days === 'date' && (
+          <label className="mt-3 block">
+            <span className="sr-only">Новий термін</span>
+            <input type="date" min={minDate} value={date} onChange={e => setDate(e.target.value)} className="cab-input w-full sm:w-56" />
+          </label>
+        )}
       </fieldset>
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       <Actions>
         <button type="button" onClick={onClose} disabled={busy} className="cab-btn cab-btn-soft">Скасувати</button>
-        <button type="button" onClick={() => onSubmit({ price, ...(days ? { extend_days: days } : {}) })} disabled={busy || !(Number(price) > 0)} className="cab-btn cab-btn-primary">Запропонувати доопрацювання</button>
+        <button type="button" onClick={() => onSubmit({ price, ...(days === 'date' ? { date } : days ? { extend_days: days } : {}) })} disabled={busy || !(Number(price) > 0) || (days === 'date' && !date)} className="cab-btn cab-btn-primary">Запропонувати доопрацювання</button>
       </Actions>
     </Modal>
   );

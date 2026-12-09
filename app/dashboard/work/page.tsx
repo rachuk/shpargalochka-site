@@ -83,7 +83,7 @@ export default function MyWorkPage() {
       ) : list.length === 0 ? (
         <section className="cab-card p-8 text-center">
           <p className="font-semibold text-lg text-[var(--dash-text)]">{tasks.length ? 'Тут поки порожньо' : 'У вас ще немає замовлень'}</p>
-          <p className="mt-1 text-[15px] text-[var(--dash-text-muted)]">Відгукуйтеся на завдання — коли замовник вас обере, замовлення з’явиться тут.</p>
+          <p className="mt-1 text-[15px] text-[var(--dash-text-muted)]">Подавайте заявки на біржі — коли замовник вас обере, замовлення з’явиться тут.</p>
           <Link href="/dashboard/available" className="cab-btn cab-btn-primary mt-4">До біржі</Link>
         </section>
       ) : (

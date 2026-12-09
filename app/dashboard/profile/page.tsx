@@ -5,6 +5,10 @@ import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
 import { useAuth } from '@/providers/AuthProvider';
 import { ExpertAvatar } from '@/components/cabinet/ExpertBits';
+import ExpertProfile from '@/components/cabinet/ExpertProfile';
+import SideDrawer from '@/components/cabinet/SideDrawer';
+import NotifyWords from '@/components/cabinet/NotifyWords';
+import { useRole } from '../layout';
 
 const BOT_URL = 'https://t.me/Shpargalochka_bot';
 
@@ -15,6 +19,9 @@ export default function ProfilePage() {
   const [bio, setBio] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [preview, setPreview] = useState(false);
+  const { role } = useRole();
+  const asExpert = role === 'executor';
 
   useEffect(() => {
     if (!user) return;
@@ -69,7 +76,11 @@ export default function ProfilePage() {
             {user.login ? `@${user.login} · ` : ''}{user.is_executor ? 'Замовник і виконавець' : 'Замовник'}
           </p>
         </div>
+        {asExpert && <button type="button" onClick={() => setPreview(true)} className="ml-auto cab-btn cab-btn-soft hidden sm:inline-flex">Як мене бачать замовники</button>}
       </section>
+      {asExpert && (
+        <button type="button" onClick={() => setPreview(true)} className="cab-btn cab-btn-soft w-full sm:hidden">Як мене бачать замовники</button>
+      )}
 
       <form onSubmit={save} className="cab-card p-6 sm:p-7 space-y-6">
         <h2 className="font-semibold text-lg text-[var(--dash-text)]">Особисті дані</h2>
@@ -77,7 +88,7 @@ export default function ProfilePage() {
           <div>
             <label htmlFor="name" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Ім’я</label>
             <input id="name" value={name} onChange={e => setName(e.target.value)} maxLength={100} className={input} />
-            <p className="mt-1.5 text-[13px] text-[var(--dash-text-muted)]">Експертам приємніше звертатися на ім’я.</p>
+            <p className="mt-1.5 text-[13px] text-[var(--dash-text-muted)]">{asExpert ? 'Замовники бачать ім’я та першу літеру прізвища.' : 'Експертам приємніше звертатися на ім’я.'}</p>
           </div>
           <div>
             <label htmlFor="city" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Місто</label>
@@ -85,16 +96,21 @@ export default function ProfilePage() {
           </div>
         </div>
         <div>
-          <label htmlFor="bio" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Про себе</label>
-          <textarea id="bio" value={bio} onChange={e => setBio(e.target.value)} rows={3} maxLength={299}
-            placeholder="Наприклад: КНЕУ, 3 курс, спеціальність «Фінанси». Так експерт підлаштує роботу під ваш виш."
+          <label htmlFor="bio" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">{asExpert ? 'Про себе для замовників' : 'Про себе'}</label>
+          <textarea id="bio" value={bio} onChange={e => setBio(e.target.value)} rows={asExpert ? 4 : 3} maxLength={299}
+            placeholder={asExpert
+              ? 'Наприклад: магістр економіки КНЕУ, 6 років пишу курсові з фінансів і менеджменту, роблю розрахунки в Excel, оформлюю за ДСТУ.'
+              : 'Наприклад: КНЕУ, 3 курс, спеціальність «Фінанси». Так експерт підлаштує роботу під ваш виш.'}
             className="w-full rounded-xl border border-transparent bg-slate-50 px-4 py-3 text-[15px] leading-[22px] text-[var(--dash-text)] focus:outline-none focus:bg-white focus:border-[var(--dash-accent)] resize-y" />
         </div>
+        {asExpert && <p className="-mt-3 text-[13px] text-[var(--dash-text-muted)]">Цей текст замовники бачать у вашому профілі, коли обирають експерта. Не вказуйте контакти.</p>}
         <div className="flex flex-wrap items-center gap-4">
           <button type="submit" disabled={!changed || saving} className="cab-btn cab-btn-primary">{saving ? 'Зберігаємо…' : 'Зберегти зміни'}</button>
           {message && <p role="status" className={`text-sm ${message.ok ? 'text-emerald-700' : 'text-red-600'}`}>{message.text}</p>}
         </div>
       </form>
+
+      {asExpert && <NotifyWords />}
 
       <section className="grid gap-4 sm:grid-cols-2">
         <Link href="/dashboard/balance" className="cab-card cab-card-hover p-5 flex items-center gap-4 no-underline">
@@ -120,12 +136,17 @@ export default function ProfilePage() {
       <section className="cab-card p-6 sm:p-7">
         <h2 className="font-semibold text-lg text-[var(--dash-text)]">Сповіщення</h2>
         <p className="mt-2 text-[15px] leading-[22px] text-[var(--dash-text-muted)] max-w-2xl">
-          Нові відгуки, повідомлення експертів і зміни статусу завдань приходять у Telegram-бот, щоб ви нічого не пропустили навіть із закритим сайтом.
+          {asExpert ? 'Нові завдання з ваших предметів, повідомлення замовників і зміни статусу замовлень приходять у Telegram-бот, щоб ви нічого не пропустили навіть із закритим сайтом.' : 'Нові відгуки, повідомлення експертів і зміни статусу завдань приходять у Telegram-бот, щоб ви нічого не пропустили навіть із закритим сайтом.'}
         </p>
         <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="cab-btn cab-btn-outline mt-4">Відкрити бота</a>
       </section>
 
       <button type="button" onClick={logout} className="text-sm font-semibold text-red-600 hover:underline">Вийти з акаунта</button>
+      {asExpert && (
+        <SideDrawer open={preview} onClose={() => setPreview(false)} label="Ваш профіль очима замовника">
+          <ExpertProfile executorId={user.id} name={user.name || 'Експерт'} />
+        </SideDrawer>
+      )}
     </div>
   );
 }

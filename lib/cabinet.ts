@@ -142,6 +142,9 @@ export function sortOffers(offers: Offer[], sort: OfferSort): Offer[] {
   return [...offers].sort((a, b) => Number(b.is_recommended) - Number(a.is_recommended) || by[sort](a, b));
 }
 
+/** Human support, as in the bot ("Допомога"). */
+export const SUPPORT_URL = 'https://t.me/Shparg_admin';
+
 // --- Executor side -------------------------------------------------------------
 
 export interface MyOffer {
@@ -191,6 +194,8 @@ export interface ExecTask {
   requests?: OrderRequests;
   executor_earning?: number | null;
   my_offer?: MyOffer | null;
+  /** On a single order, for an executor: the customer's track record. */
+  customer_stats?: { orders_done: number; worked_with_me: boolean } | null;
 }
 
 /** An own offer in "Мої відгуки". */

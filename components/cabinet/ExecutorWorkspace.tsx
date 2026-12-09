@@ -36,6 +36,7 @@ export default function ExecutorWorkspace({ task, myId, onChanged }: Props) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const topRef = useRef<HTMLDivElement>(null);
+  const closeDialog = useCallback(() => { setDialog(null); setError(''); }, []);
 
   // The customer acts on the other side (bot or site): status and requests change.
   useEffect(() => {
@@ -118,7 +119,7 @@ export default function ExecutorWorkspace({ task, myId, onChanged }: Props) {
             <p className="font-semibold text-lg text-[var(--dash-text)]">{fmtDateTime(task.deadline)}</p>
             <p className={`text-[13px] ${new Date(task.deadline).getTime() - Date.now() < 86400000 ? 'text-red-600 font-semibold' : 'text-[var(--dash-text-muted)]'}`}>Залишилось: {timeLeft(task.deadline)}</p>
             <button type="button" onClick={() => setDialog('submit')} className="cab-btn cab-btn-primary w-full mt-4">Здати роботу</button>
-            <p className="mt-2 text-[12px] text-[var(--dash-text-muted)]">Спершу надішліть файл готової роботи в чат.</p>
+            <p className="mt-2 text-[12px] text-[var(--dash-text-muted)]">Спершу надішліть файл готової роботи в чат — кнопка зі скріпкою біля поля повідомлення.</p>
           </section>
         )}
 
@@ -238,39 +239,39 @@ export default function ExecutorWorkspace({ task, myId, onChanged }: Props) {
       </aside>
 
       {dialog === 'decline' && (
-        <Modal title="Відмовитися від завдання?" onClose={() => setDialog(null)} busy={busy}>
+        <Modal title="Відмовитися від завдання?" onClose={closeDialog} busy={busy}>
           <p className="mt-3 text-[15px] leading-[22px] text-[var(--dash-text)]">
-            Гроші повернуться замовнику, а завдання — на біржу. Відмова після вибору знижує довіру замовників, тож робіть це лише якщо справді не встигаєте.
+            Гроші повернуться замовнику, а завдання — на біржу. Відмовляйтеся, лише якщо справді не встигаєте: часті відмови знижують довіру замовників.
           </p>
           {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
           <Actions>
-            <button type="button" onClick={() => setDialog(null)} disabled={busy} className="cab-btn cab-btn-soft">Залишити</button>
-            <button type="button" onClick={() => run('decline_start', undefined, 'Ви відмовилися від завдання. Гроші повернуто замовнику.')} disabled={busy} className="cab-btn bg-red-600 text-white hover:bg-red-700">Відмовитися</button>
+            <button type="button" onClick={closeDialog} disabled={busy} className="cab-btn cab-btn-soft">Залишити завдання</button>
+            <button type="button" onClick={() => run('decline_start', undefined, 'Ви відмовилися від завдання. Гроші повернуто замовнику.')} disabled={busy} className="cab-btn bg-red-600 text-white hover:bg-red-700">Так, відмовитися</button>
           </Actions>
         </Modal>
       )}
       {dialog === 'submit' && (
-        <Modal title="Здати роботу?" onClose={() => setDialog(null)} busy={busy}>
+        <Modal title="Здати роботу?" onClose={closeDialog} busy={busy}>
           <p className="mt-3 text-[15px] leading-[22px] text-[var(--dash-text)]">
             Ви підтверджуєте, що надіслали в чат фінальні файли і виконали завдання повністю. У замовника буде {GUARANTEE_DAYS} днів після терміну здачі, щоб перевірити роботу й попросити правки.
           </p>
           {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
           <Actions>
-            <button type="button" onClick={() => setDialog(null)} disabled={busy} className="cab-btn cab-btn-soft">Ще допрацюю</button>
+            <button type="button" onClick={closeDialog} disabled={busy} className="cab-btn cab-btn-soft">Ще допрацюю</button>
             <button type="button" onClick={() => run('submit_work', undefined, 'Роботу здано. Замовник отримав сповіщення.')} disabled={busy} className="cab-btn cab-btn-primary">{busy ? 'Зачекайте…' : 'Здати роботу'}</button>
           </Actions>
         </Modal>
       )}
-      {dialog === 'refund' && <RefundDialog earning={earning} paid={paid} busy={busy} error={error} onClose={() => setDialog(null)}
+      {dialog === 'refund' && <RefundDialog earning={earning} paid={paid} busy={busy} error={error} onClose={closeDialog}
         onSubmit={p => run('refund', { percent: p }, 'Пропозицію перерахунку надіслано замовнику.')} />}
-      {dialog === 'rework' && <ReworkDialog busy={busy} error={error} onClose={() => setDialog(null)} quote={quote}
+      {dialog === 'rework' && <ReworkDialog busy={busy} error={error} onClose={closeDialog} quote={quote}
         onSubmit={price => run('rework', { price }, 'Пропозицію доопрацювання надіслано замовнику.')} />}
       {dialog === 'admin' && (
-        <Modal title="Покликати адміністратора?" onClose={() => setDialog(null)} busy={busy}>
+        <Modal title="Покликати адміністратора?" onClose={closeDialog} busy={busy}>
           <p className="mt-3 text-[15px] leading-[22px] text-[var(--dash-text)]">Адміністратор підключиться до цього чату й допоможе розв’язати питання із замовником.</p>
           {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
           <Actions>
-            <button type="button" onClick={() => setDialog(null)} disabled={busy} className="cab-btn cab-btn-soft">Скасувати</button>
+            <button type="button" onClick={closeDialog} disabled={busy} className="cab-btn cab-btn-soft">Скасувати</button>
             <button type="button" onClick={() => run('call_admin', undefined, 'Адміністратора покликано. Він напише в цей чат.')} disabled={busy} className="cab-btn cab-btn-primary">Покликати</button>
           </Actions>
         </Modal>

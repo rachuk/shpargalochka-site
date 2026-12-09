@@ -4,14 +4,15 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
 import { plural, timeAgo, timeLeft, uah, type ExecTask } from '@/lib/cabinet';
+import { ClipIcon, ClockIcon } from '@/components/cabinet/Icons';
 
 type Filter = 'all' | 'no_bids' | 'few_bids' | 'urgent';
 type Sort = 'new' | 'deadline' | 'budget';
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'Усі' },
-  { key: 'no_bids', label: 'Без відгуків' },
-  { key: 'few_bids', label: 'Менше 3 відгуків' },
+  { key: 'no_bids', label: 'Без заявок' },
+  { key: 'few_bids', label: 'Менше 3 заявок' },
   { key: 'urgent', label: 'Термінові' },
 ];
 
@@ -57,10 +58,10 @@ export default function ExchangePage() {
         <div>
           <h1 className="font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)]">Біржа</h1>
           <p className="mt-1 text-[15px] text-[var(--dash-text-muted)]">
-            {tasks ? `${tasks.length} ${plural(tasks.length, 'завдання чекає', 'завдання чекають', 'завдань чекають')} на відгуки` : 'Завантажуємо завдання…'}
+            {tasks ? `${tasks.length} ${plural(tasks.length, 'завдання чекає', 'завдання чекають', 'завдань чекають')} на заявки` : 'Завантажуємо завдання…'}
           </p>
         </div>
-        <Link href="/dashboard/bids" className="cab-btn cab-btn-soft">Мої відгуки</Link>
+        <Link href="/dashboard/bids" className="cab-btn cab-btn-soft">Мої заявки</Link>
       </div>
 
       <section className="cab-card p-4 sm:p-5 space-y-3">
@@ -102,6 +103,7 @@ export default function ExchangePage() {
           <p className="mt-1 text-[15px] text-[var(--dash-text-muted)]">
             {tasks.length ? 'Спробуйте прибрати фільтр або змінити пошук.' : 'Ми надішлемо в Telegram нове завдання з ваших предметів, щойно воно з’явиться.'}
           </p>
+          {!tasks.length && <Link href="/dashboard/profile" className="cab-btn cab-btn-soft mt-4">Налаштувати предмети</Link>}
         </section>
       ) : (
         <ul className="space-y-3">
@@ -123,19 +125,21 @@ function ExchangeCard({ task }: { task: ExecTask }) {
           <span>{[task.work_type, task.subject_name].filter(Boolean).join(' · ') || 'Завдання'}</span>
           <span aria-hidden="true">·</span>
           <span>{timeAgo(task.date_add)}</span>
-          {offered && <span className="ml-auto rounded-full bg-[var(--dash-accent-bg)] text-[var(--dash-accent-hover)] font-semibold px-2.5 py-0.5">Ви відгукнулися</span>}
+          {offered && <span className="ml-auto rounded-full bg-[var(--dash-accent-bg)] text-[var(--dash-accent-hover)] font-semibold px-2.5 py-0.5">Ви подали заявку</span>}
         </div>
         <h2 className="mt-1.5 font-semibold text-[17px] leading-6 text-[var(--dash-text)] break-words">{task.subject}</h2>
         {task.more && <p className="mt-1 text-[14px] leading-[20px] text-[var(--dash-text-muted)] line-clamp-2 break-words">{task.more}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
           {task.deadline && (
-            <span className={`cab-chip ${urgent ? '!border-red-200 !text-red-700 !bg-red-50' : ''}`}>⏰ {timeLeft(task.deadline)}</span>
+            <span className={`cab-chip gap-1.5 ${urgent ? '!border-red-200 !text-red-700 !bg-red-50' : ''}`}><ClockIcon />{timeLeft(task.deadline)}</span>
           )}
           <span className={`cab-chip ${bids === 0 ? '!border-emerald-200 !text-emerald-700 !bg-emerald-50' : ''}`}>
-            {bids === 0 ? 'Ще без відгуків' : `${bids} ${plural(bids, 'відгук', 'відгуки', 'відгуків')}`}
+            {bids === 0 ? 'Ще без заявок' : `${bids} ${plural(bids, 'заявка', 'заявки', 'заявок')}`}
           </span>
-          {task.files?.length > 0 && <span className="cab-chip">📎 {task.files.length}</span>}
-          <span className="ml-auto font-semibold text-[15px] text-[var(--dash-text)] whitespace-nowrap">{Number(task.price) > 0 ? uah(Number(task.price)) : 'Бюджет договірний'}</span>
+          {task.files?.length > 0 && <span className="cab-chip gap-1.5" aria-label={`Файлів: ${task.files.length}`}><ClipIcon />{task.files.length}</span>}
+          {Number(task.price) > 0
+            ? <span className="ml-auto font-semibold text-[15px] text-[var(--dash-text)] whitespace-nowrap">до {uah(Number(task.price))}</span>
+            : <span className="ml-auto text-[13px] text-[var(--dash-text-muted)] whitespace-nowrap">Ціну пропонуєте ви</span>}
         </div>
       </Link>
     </li>

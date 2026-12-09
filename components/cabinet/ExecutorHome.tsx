@@ -1,10 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
 import { useAuth } from '@/providers/AuthProvider';
-import { plural, timeAgo, timeLeft, uah, type ExecTask, type MyBid } from '@/lib/cabinet';
+import { plural, timeAgo, timeLeft, uah, type ExecTask, type ExpertProfileData, type MyBid } from '@/lib/cabinet';
+import { ExpertAvatar, StarIcon, VerifiedBadge } from './ExpertBits';
+import ExpertProfile from './ExpertProfile';
+import { ClockIcon, PenIcon, PlayIcon, SplitIcon } from './Icons';
+import SideDrawer from './SideDrawer';
 
 function Stat({ value, label, href }: { value: string | number; label: string; href: string }) {
   return (
@@ -21,12 +25,18 @@ export default function ExecutorHome() {
   const [work, setWork] = useState<ExecTask[] | null>(null);
   const [bids, setBids] = useState<MyBid[] | null>(null);
   const [fresh, setFresh] = useState<ExecTask[] | null>(null);
+  const [me, setMe] = useState<ExpertProfileData | null>(null);
+  const [preview, setPreview] = useState(false);
+  const closePreview = useCallback(() => setPreview(false), []);
 
   useEffect(() => {
     fetchAuth<ExecTask[]>('/tasks/executor_tasks/').then(d => setWork(d ?? [])).catch(() => setWork([]));
     fetchAuth<MyBid[]>('/feedbacks/my/').then(d => setBids(d ?? [])).catch(() => setBids([]));
     fetchAuth<ExecTask[]>('/tasks/available_tasks/').then(d => setFresh(d ?? [])).catch(() => setFresh([]));
   }, []);
+  useEffect(() => {
+    if (user?.id) fetchAuth<ExpertProfileData>(`/executors/${user.id}/`).then(d => d && setMe(d)).catch(() => {});
+  }, [user?.id]);
 
   const state = (t: ExecTask) => t.raw_status ?? t.status;
   const confirming = (work ?? []).filter(t => state(t) === 'confirming');
@@ -39,11 +49,20 @@ export default function ExecutorHome() {
   const newest = (fresh ?? []).filter(t => !t.my_offer).sort((a, b) => b.date_add.localeCompare(a.date_add)).slice(0, 6);
   const firstName = (user?.name || '').split(' ')[0];
 
-  const attention = [
-    ...confirming.map(t => ({ id: `c${t.id}`, href: `/dashboard/orders/${t.id}`, title: 'Замовник оплатив — підтвердьте старт', sub: t.subject, tone: 'accent' as const })),
-    ...requests.map(t => ({ id: `r${t.id}`, href: `/dashboard/orders/${t.id}`, title: t.requests?.refund && !t.requests.refund.mine ? 'Замовник просить перерахунок' : 'Замовник пропонує доопрацювання', sub: t.subject, tone: 'warn' as const })),
-    ...dueSoon.map(t => ({ id: `d${t.id}`, href: `/dashboard/orders/${t.id}`, title: `Термін спливає: ${timeLeft(t.deadline!)}`, sub: t.subject, tone: 'warn' as const })),
-  ];
+  type Item = { id: number; href: string; title: string; sub: string; tone: 'accent' | 'warn'; icon: ReactNode };
+  const attention: Item[] = [];
+  const seen = new Set<number>();
+  const add = (t: ExecTask, item: Omit<Item, 'id' | 'href' | 'sub'>) => {
+    if (seen.has(t.id)) return;
+    seen.add(t.id);
+    attention.push({ id: t.id, href: `/dashboard/orders/${t.id}`, sub: t.subject, ...item });
+  };
+  confirming.forEach(t => add(t, { title: 'Замовник оплатив — підтвердьте старт', tone: 'accent', icon: <PlayIcon /> }));
+  requests.forEach(t => add(t, t.requests?.refund && !t.requests.refund.mine
+    ? { title: `Замовник просить повернути йому ${t.requests.refund.percent_customer}%`, tone: 'warn', icon: <SplitIcon /> }
+    : { title: 'Замовник пропонує доопрацювання за доплату', tone: 'warn', icon: <PenIcon /> }));
+  dueSoon.forEach(t => add(t, { title: `Здати через ${timeLeft(t.deadline!)}`, tone: 'warn', icon: <ClockIcon className="w-5 h-5" /> }));
+  const stats = me?.stats;
 
   return (
     <div className="space-y-6">
@@ -58,16 +77,35 @@ export default function ExecutorHome() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Stat value={work ? inWork.length : '—'} label="В роботі" href="/dashboard/work" />
         <Stat value={work ? onCheck.length : '—'} label="На перевірці в замовника" href="/dashboard/work" />
-        <Stat value={bids ? waitingBids.length : '—'} label={`${plural(waitingBids.length, 'відгук чекає', 'відгуки чекають', 'відгуків чекають')} рішення`} href="/dashboard/bids" />
+        <Stat value={bids ? waitingBids.length : '—'} label="Заявки чекають рішення" href="/dashboard/bids" />
         <Stat value={work ? uah(expected) : '—'} label="Очікується до виплати" href="/dashboard/balance" />
       </div>
+
+      <section className="cab-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+        <div className="flex items-center gap-4 min-w-0">
+          <ExpertAvatar name={user?.name || 'Експерт'} size={56} stats={stats} withPill={false} />
+          <div className="min-w-0">
+            <p className="font-semibold text-[var(--dash-text)] flex items-center gap-1.5">Ваш профіль для замовників {stats?.verified && <VerifiedBadge />}</p>
+            <p className="text-[14px] text-[var(--dash-text-muted)] flex flex-wrap items-center gap-x-3">
+              {stats?.rating != null ? <span className="inline-flex items-center gap-1"><StarIcon /> {stats.rating.toFixed(1)}</span> : <span>Ще без оцінок</span>}
+              <span>{stats?.completed_jobs ?? 0} {plural(stats?.completed_jobs ?? 0, 'робота', 'роботи', 'робіт')}</span>
+              <span>{stats?.reviews_count ?? 0} {plural(stats?.reviews_count ?? 0, 'відгук', 'відгуки', 'відгуків')}</span>
+            </p>
+            {!stats?.education && <p className="mt-1 text-[13px] text-amber-700">Додайте освіту й досвід — так замовники частіше обирають.</p>}
+          </div>
+        </div>
+        <div className="flex gap-2 sm:ml-auto">
+          <button type="button" onClick={() => setPreview(true)} className="cab-btn cab-btn-soft flex-1 sm:flex-none">Як мене бачать</button>
+          <Link href="/dashboard/profile" className="cab-btn cab-btn-outline flex-1 sm:flex-none">Редагувати</Link>
+        </div>
+      </section>
 
       {attention.length > 0 && (
         <section className="space-y-3" aria-labelledby="attn-h">
           <h2 id="attn-h" className="font-semibold text-lg text-[var(--dash-text)]">Потребує уваги</h2>
           {attention.map(a => (
             <Link key={a.id} href={a.href} className={`cab-card cab-card-hover flex items-center gap-4 p-4 sm:p-5 no-underline border-2 ${a.tone === 'accent' ? '!border-[var(--dash-accent)]' : '!border-amber-300'}`}>
-              <span className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${a.tone === 'accent' ? 'bg-[var(--dash-accent-bg)] text-[var(--dash-accent)]' : 'bg-amber-50 text-amber-600'}`} aria-hidden="true">!</span>
+              <span className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${a.tone === 'accent' ? 'bg-[var(--dash-accent-bg)] text-[var(--dash-accent)]' : 'bg-amber-50 text-amber-600'}`} aria-hidden="true">{a.icon}</span>
               <span className="min-w-0">
                 <span className="block font-semibold text-[var(--dash-text)]">{a.title}</span>
                 <span className="block text-[13px] text-[var(--dash-text-muted)] truncate">{a.sub}</span>
@@ -97,8 +135,8 @@ export default function ExecutorHome() {
                     <p className="text-[12px] text-[var(--dash-text-muted)] truncate">{[t.work_type, t.subject_name, timeAgo(t.date_add)].filter(Boolean).join(' · ')}</p>
                     <p className="mt-1 font-semibold text-[15px] leading-[21px] text-[var(--dash-text)] line-clamp-2 break-words">{t.subject}</p>
                     <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-[var(--dash-text-muted)]">
-                      {t.deadline && <span>⏰ {timeLeft(t.deadline)}</span>}
-                      <span className={bidsN === 0 ? 'font-semibold text-emerald-700' : ''}>{bidsN === 0 ? 'Ще без відгуків' : `${bidsN} ${plural(bidsN, 'відгук', 'відгуки', 'відгуків')}`}</span>
+                      {t.deadline && <span className="inline-flex items-center gap-1"><ClockIcon />{timeLeft(t.deadline)}</span>}
+                      <span className={bidsN === 0 ? 'font-semibold text-emerald-700' : ''}>{bidsN === 0 ? 'Ще без заявок' : `${bidsN} ${plural(bidsN, 'заявка', 'заявки', 'заявок')}`}</span>
                       {Number(t.price) > 0 && <span className="font-semibold text-[var(--dash-text)]">{uah(Number(t.price))}</span>}
                     </p>
                   </Link>
@@ -108,6 +146,12 @@ export default function ExecutorHome() {
           </ul>
         )}
       </section>
+
+      {user && (
+        <SideDrawer open={preview} onClose={closePreview} label="Ваш профіль очима замовника">
+          <ExpertProfile executorId={user.id} name={user.name || 'Експерт'} initialStats={stats} />
+        </SideDrawer>
+      )}
     </div>
   );
 }

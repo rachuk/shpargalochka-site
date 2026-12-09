@@ -13,8 +13,9 @@ import SideDrawer from '@/components/cabinet/SideDrawer';
 import ExpertProfile, { profileForOffer } from '@/components/cabinet/ExpertProfile';
 import CandidatesChat from '@/components/cabinet/CandidatesChat';
 import ExecutorOrderView from '@/components/cabinet/ExecutorOrderView';
+import { ClipIcon } from '@/components/cabinet/Icons';
 import {
-  fileName, isOpenOffer, listedPrice, plural, shortName, sortOffers, uah, SORT_LABELS,
+  SUPPORT_URL, fileName, isOpenOffer, listedPrice, plural, shortName, sortOffers, uah, SORT_LABELS,
   type ExecTask, type Offer, type OfferSort, type TaskFile,
 } from '@/lib/cabinet';
 
@@ -121,6 +122,31 @@ export default function OrderDetailPage() {
       setError(e instanceof Error ? e.message : 'Не вдалося відхилити відгук');
       setDeclineFor(null);
     } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function republish(days: number) {
+    setActionLoading(true);
+    setError('');
+    try {
+      const t = await fetchAuth<Task>(`/tasks/${id}/republish/`, { method: 'POST', body: JSON.stringify({ days }) });
+      if (t) { setTask(t); await loadOffers(); }
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Не вдалося опублікувати завдання');
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function cancelExpired() {
+    setActionLoading(true);
+    setError('');
+    try {
+      await fetchAuth(`/tasks/${id}/cancel_expired/`, { method: 'POST', body: '{}' });
+      router.push('/dashboard/orders');
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Не вдалося закрити завдання');
       setActionLoading(false);
     }
   }
@@ -238,7 +264,7 @@ export default function OrderDetailPage() {
                     <h2 className="text-sm font-semibold text-[var(--dash-text)] mb-2">Файли · {task.files.length}</h2>
                     <div className="flex flex-wrap gap-2">
                       {task.files.map(f => (
-                        <a key={f.id} href={f.file_url ?? undefined} target="_blank" rel="noopener noreferrer" className="cab-chip !h-9 max-w-full truncate hover:border-[var(--dash-accent)] hover:text-[var(--dash-accent)]">📎 {fileName(f)}</a>
+                        <a key={f.id} href={f.file_url ?? undefined} target="_blank" rel="noopener noreferrer" className="cab-chip !h-9 max-w-full gap-1.5 hover:border-[var(--dash-accent)] hover:text-[var(--dash-accent)]"><ClipIcon /><span className="truncate">{fileName(f)}</span></a>
                       ))}
                     </div>
                   </div>
@@ -278,7 +304,27 @@ export default function OrderDetailPage() {
             <p className="mt-1 text-[15px] leading-[22px] text-[var(--dash-text-muted)] max-w-2xl">
               Найчастіше причина — контакти в описі або завдання, яке не можна виконати на платформі. Створіть завдання заново або напишіть у підтримку.
             </p>
-            <Link href="/dashboard/orders/new" className="cab-btn cab-btn-primary mt-4">Створити нове завдання</Link>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Link href="/dashboard/orders/new" className="cab-btn cab-btn-primary">Створити нове завдання</Link>
+              <a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" className="cab-btn cab-btn-soft">Написати в підтримку</a>
+            </div>
+          </div>
+        )}
+
+        {rawStatus === 'expired' && isCustomer && !task.executor_id && (
+          <div className="cab-card p-6 sm:p-8 mb-6">
+            <h2 className="font-semibold text-lg text-[var(--dash-text)]">Термін минув, а експерта не обрано</h2>
+            <p className="mt-1 text-[15px] leading-[22px] text-[var(--dash-text-muted)] max-w-2xl">
+              Опублікуйте завдання знову з новим терміном — експерти з цього предмета отримають сповіщення. Або закрийте його, якщо воно вже неактуальне.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Новий термін">
+              {[3, 7, 14, 30].map(d => (
+                <button key={d} type="button" disabled={actionLoading} onClick={() => republish(d)} className="cab-btn cab-btn-outline">
+                  +{d} {plural(d, 'день', 'дні', 'днів')}
+                </button>
+              ))}
+              <button type="button" disabled={actionLoading} onClick={cancelExpired} className="cab-btn text-red-600 hover:bg-red-50">Закрити завдання</button>
+            </div>
           </div>
         )}
 
