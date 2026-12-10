@@ -202,13 +202,13 @@ function LoginForm() {
             {askTelegram && !loggingIn ? (
               <div className="text-left space-y-4">
                 <div className="rounded-2xl bg-[var(--dash-accent-bg)] p-4">
-                  <p className="font-semibold text-[var(--dash-text)]">Уже користуєтеся ботом Шпаргалочки?</p>
+                  <p className="font-semibold text-[var(--dash-text)]">Ви вже користувалися ботом Шпаргалочки в Telegram?</p>
                   <p className="mt-1 text-sm leading-5 text-[var(--dash-text)]">
-                    Підтвердіть Telegram — і ми прив’яжемо цей спосіб входу до вашого акаунта з замовленнями й балансом. Наступного разу зможете входити будь-як.
+                    Тоді підтвердіть Telegram — увійдете у свій акаунт із замовленнями й балансом, а цей спосіб входу прив’яжеться до нього.
                   </p>
                 </div>
                 <TelegramButton onAuth={onAdopt} botId={config?.telegram_bot_id} />
-                <button type="button" onClick={asNewUser} className="cab-btn cab-btn-soft w-full">Ні, я тут уперше</button>
+                <button type="button" onClick={asNewUser} className="cab-btn cab-btn-soft w-full">Ні, створити новий акаунт</button>
                 <button type="button" onClick={() => { clearTokens(); setAskTelegram(false); }} className="w-full text-[13px] text-[var(--dash-text-muted)] hover:underline">Увійти інакше</button>
               </div>
             ) : loggingIn ? (

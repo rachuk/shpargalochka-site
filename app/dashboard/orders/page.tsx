@@ -33,7 +33,7 @@ export default function OrdersPage() {
 
   useEffect(() => {
     fetchAuth<TaskSummary[]>('/tasks/my_tasks/')
-      .then(setTasks)
+      .then(d => setTasks(Array.isArray(d) ? d : []))
       .catch(e => { setError(e.message); setTasks([]); });
   }, []);
 

@@ -40,7 +40,7 @@ export default function ChatsPage() {
   const [chats, setChats] = useState<ChatItem[] | null>(null);
   const [error, setError] = useState('');
 
-  const load = useCallback(() => fetchAuth<ChatItem[]>('/chats/').then(setChats).catch(e => { setError(e.message); setChats([]); }), []);
+  const load = useCallback(() => fetchAuth<ChatItem[]>('/chats/').then(d => setChats(Array.isArray(d) ? d : [])).catch(e => { setError(e.message); setChats([]); }), []);
   useEffect(() => {
     load();
     const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, REFRESH_MS);

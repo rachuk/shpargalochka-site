@@ -34,7 +34,7 @@ export default function DashboardPage() {
   useEffect(() => {
     if (isExecutorView) { setLoading(false); return; }
     const promises: Promise<void>[] = [
-      fetchAuth<Task[]>('/tasks/my_tasks/').then(setMyTasks).catch(() => {}),
+      fetchAuth<Task[]>('/tasks/my_tasks/').then(d => setMyTasks(Array.isArray(d) ? d : [])).catch(() => {}),
     ];
     {
       promises.push(

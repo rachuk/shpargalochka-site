@@ -22,8 +22,9 @@ const AuthContext = createContext<AuthContextType>({
   refreshUser: async () => {},
 });
 
-// Before launch the cabinet is open only to these people (Telegram ids or emails).
-const ALLOWED_CHAT_IDS = ['229956339', '5609072359'];
+// Pre-launch allow-list (Telegram ids or emails); empty lists let everyone in.
+// Opened for everyone on 2026-12-10 at the owner's request.
+const ALLOWED_CHAT_IDS: string[] = [];
 const ALLOWED_EMAILS: string[] = [];
 const CLOSED = 'Платформа тимчасово закрита для нових користувачів. Слідкуйте за оновленнями!';
 
