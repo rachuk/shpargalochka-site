@@ -4,9 +4,9 @@ export const metadata: Metadata = { alternates: { canonical: '/terms' }, title: 
 
 export default function TermsPage() {
   return (
-    <div className="max-w-3xl mx-auto px-4 py-12 prose prose-gray">
+    <div className="max-w-3xl mx-auto px-4 py-12 prose prose-gray [overflow-wrap:anywhere]">
       <h1>Умови використання</h1>
-      <p className="text-sm text-gray-500">Остання редакція: 1 січня 2025 року</p>
+      <p className="text-sm text-gray-500">Остання редакція: 10 грудня 2026 року</p>
       <h2>1. Визначення</h2>
       <p>«Сервіс» — онлайн-платформа «Шпаргалочка», що з&apos;єднує замовників навчальних робіт з авторами-виконавцями через Telegram-бот та веб-сайт shpargalochka.org.ua.</p>
       <h2>2. Загальні умови</h2>
@@ -17,7 +17,7 @@ export default function TermsPage() {
       </ul>
       <h2>3. Для замовників</h2>
       <ul>
-        <li>Замовлення розміщуються через Telegram-бот</li>
+        <li>Замовлення розміщуються на сайті або через Telegram-бот</li>
         <li>Ціна та терміни узгоджуються до початку виконання</li>
         <li>Замовник має право на безкоштовні доопрацювання в межах первинного завдання</li>
       </ul>

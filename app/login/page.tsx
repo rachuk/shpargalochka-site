@@ -133,9 +133,10 @@ function LoginForm() {
             <Logo size={40} tone="light" />
           </Link>
 
-          <h1 className="text-3xl font-bold leading-tight mb-4">
+          {/* Decorative side panel: the page's one h1 is the sign-in heading. */}
+          <p className="text-3xl font-bold leading-tight mb-4">
             Платформа для студентських<br />робіт від перевірених<br />виконавців
-          </h1>
+          </p>
           <p className="text-white/60 text-lg leading-relaxed">
             Створіть замовлення та отримайте<br />пропозиції від досвідчених авторів<br />вже через кілька хвилин
           </p>

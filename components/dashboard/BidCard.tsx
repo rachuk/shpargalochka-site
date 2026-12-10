@@ -25,7 +25,7 @@ interface BidCardProps {
 
 export default function BidCard({ bid, onAccept, onChat }: BidCardProps) {
   const name = bid.executor_name || bid.client_name || 'Експерт';
-  const initials = name.split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const initials = name.split(' ').filter(Boolean).map(w => Array.from(w)[0]).slice(0, 2).join('').toUpperCase();
   const price = bid.price_one || bid.price_two;
   const hasDiscount = bid.price_two && bid.price_one && bid.price_two < bid.price_one;
   const timeAgo = bid.date_add ? formatTimeAgo(bid.date_add) : '';

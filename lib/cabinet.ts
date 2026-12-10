@@ -100,7 +100,7 @@ export function plural(n: number, one: string, few: string, many: string): strin
 }
 
 export function initials(name: string): string {
-  return name.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+  return name.split(/\s+/).filter(Boolean).map(w => Array.from(w)[0]).slice(0, 2).join('').toUpperCase() || '?';
 }
 
 /** "Ім'я П." — first name and the initial of the last one, like on offer cards. */

@@ -94,9 +94,9 @@ export default function ExecutorHome() {
             {!stats?.education && <p className="mt-1 text-[13px] text-amber-700">Додайте освіту й досвід — так замовники частіше обирають.</p>}
           </div>
         </div>
-        <div className="flex gap-2 sm:ml-auto">
-          <button type="button" onClick={() => setPreview(true)} className="cab-btn cab-btn-soft flex-1 sm:flex-none">Як мене бачать</button>
-          <Link href="/dashboard/profile" className="cab-btn cab-btn-outline flex-1 sm:flex-none">Редагувати</Link>
+        <div className="flex flex-col min-[360px]:flex-row gap-2 sm:ml-auto">
+          <button type="button" onClick={() => setPreview(true)} className="cab-btn cab-btn-soft min-[360px]:flex-1 sm:flex-none">Як мене бачать</button>
+          <Link href="/dashboard/profile" className="cab-btn cab-btn-outline min-[360px]:flex-1 sm:flex-none">Редагувати</Link>
         </div>
       </section>
 

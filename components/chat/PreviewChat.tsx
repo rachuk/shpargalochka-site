@@ -26,9 +26,11 @@ export function PreviewChat({ feedbackId, className = '' }: PreviewChatProps) {
 
   const wsRef = useRef<WebSocket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = listRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, []);
 
   useEffect(() => {
@@ -90,7 +92,7 @@ export function PreviewChat({ feedbackId, className = '' }: PreviewChatProps) {
         <span className={`w-2 h-2 rounded-full ${connected ? 'bg-green-500' : 'bg-gray-300'}`} />
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-[200px] max-h-[350px]">
+      <div ref={listRef} className="flex-1 overflow-y-auto p-3 space-y-2 min-h-[200px] max-h-[350px]">
         {messages.length === 0 && (
           <p className="text-center text-gray-400 text-xs py-6">Повідомлень поки немає</p>
         )}

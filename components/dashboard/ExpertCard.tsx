@@ -34,7 +34,7 @@ export default function ExpertCard({ expert, onSelect, onProfile, actionLabel = 
   const rating = expert.average_rating ?? expert.rating;
   const reviews = expert.total_reviews ?? expert.reviews_count ?? 0;
   const tasks = expert.total_tasks ?? expert.completed_jobs ?? 0;
-  const initials = (name || '?').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const initials = (name || '?').split(' ').filter(Boolean).map(w => Array.from(w)[0]).slice(0, 2).join('').toUpperCase();
   const subjects = expert.subjects?.slice(0, 3) || [];
   const expYears = expert.experience_years;
 

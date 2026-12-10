@@ -110,8 +110,16 @@ export const getReviews = (opts: { limit?: number; page?: number; withText?: boo
   return fetchApi<ReviewsPage>(`/reviews/?${q}`, 600);
 };
 
+// Some old subject records are bare numbers ("145"); show only real names.
+const cleanExpert = (e: PublicExpert): PublicExpert => ({ ...e, subjects: (e.subjects || []).filter(s => /\p{L}{2}/u.test(s.name)) });
+
 export const getTopExperts = (limit = 6) =>
-  fetchApi<{ executors: PublicExpert[] }>(`/executors/?limit=${limit}&sort=rating`, 600).then(d => d.executors);
+  fetchApi<{ executors: PublicExpert[] }>(`/executors/?limit=${limit}&sort=rating`, 600).then(d => d.executors.map(cleanExpert));
+
+/** One page of the public expert list (the API caps a page at 20). */
+export const getExpertsPage = (page: number) =>
+  fetchApi<{ executors: PublicExpert[]; total: number; pages: number }>(`/executors/?limit=20&page=${page}&sort=rating`, 600)
+    .then(d => ({ ...d, executors: d.executors.map(cleanExpert) }));
 
 export const getPopularServices = (limit = 20) =>
   fetchApi<{ items: PopularService[] }>(`/popular-services/?limit=${limit}`, 600).then(d => d.items);
@@ -120,8 +128,11 @@ export const getPopularServices = (limit = 20) =>
 export function publicName(raw: string | null | undefined, fallback = 'Студент'): string {
   const words = (raw || '').replace(/[^\p{L}\s'’-]/gu, ' ').split(/\s+/).filter(w => /^\p{L}/u.test(w));
   if (!words.length || words[0].length < 2) return fallback;
-  const first = words[0][0].toUpperCase() + words[0].slice(1).toLowerCase();
-  return words[1] ? `${first} ${words[1][0].toUpperCase()}.` : first;
+  // Array.from splits by code point: some nicknames use letters outside the basic plane (𝕆𝕝𝕖𝕙),
+  // and cutting one in half renders as "�" on the server and breaks hydration.
+  const [head, ...rest] = Array.from(words[0]);
+  const first = head.toUpperCase() + rest.join('').toLowerCase();
+  return words[1] ? `${first} ${Array.from(words[1])[0].toUpperCase()}.` : first;
 }
 
 
@@ -130,5 +141,7 @@ export function isShowcaseReview(r: PublicReview): boolean {
   const t = (r.text || '').trim();
   if (t.length < 30 || t.length > 420 || t.includes('?')) return false;
   if (/^(добр|привіт|здрав|вітаю|hello|hi\b|доброго)/i.test(t)) return false;
+  // Lines about money or the deal itself are chat replies, not feedback on the work.
+  if (/(грош|перерах|оплат|деньг|я так розумію|я так понимаю)/i.test(t)) return false;
   return r.rating >= 4.5;
 }

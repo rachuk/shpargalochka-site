@@ -39,7 +39,8 @@ export default function DashboardPage() {
     {
       promises.push(
         fetch('/api/v1/public/executors/?limit=8&sort=rating').then(r => r.json())
-          .then((data: { executors?: PublicExpert[] }) => setExperts(data.executors || []))
+          // Some old subject records are bare numbers ("145"); keep only real names.
+          .then((data: { executors?: PublicExpert[] }) => setExperts((data.executors || []).map(e => ({ ...e, subjects: (e.subjects || []).filter(s => /\p{L}{2}/u.test(s.name)) }))))
           .catch(() => {}),
         fetch('/api/v1/public/popular-services/?limit=8').then(r => r.json())
           .then((data: { items?: Service[] }) => setServices(data.items || []))
@@ -106,11 +107,11 @@ export default function DashboardPage() {
       <div className="py-10 space-y-12">
         {shownTasks.length > 0 && (
           <section aria-labelledby="my-tasks">
-            <div className="flex items-center gap-4 mb-5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-5">
               <h2 id="my-tasks" className="font-[family-name:var(--font-heading)] text-[28px] font-bold text-[var(--dash-text)]">Ваші завдання</h2>
               <Link href="/dashboard/orders" className="cab-chip hover:border-[var(--dash-accent)] hover:text-[var(--dash-accent)] uppercase tracking-wide !text-[11px] font-semibold">Усі завдання</Link>
             </div>
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
               {shownTasks.map(t => <OrderCard key={t.id} task={t} />)}
             </div>
           </section>
@@ -119,9 +120,10 @@ export default function DashboardPage() {
         {services.length > 0 && (
           <section aria-labelledby="services">
             <h2 id="services" className="font-[family-name:var(--font-heading)] text-[28px] font-bold text-[var(--dash-text)] mb-5">Популярні послуги</h2>
-            <div className="flex gap-5 overflow-x-auto scrollbar-hide -mx-4 px-4 pb-2 snap-x">
+            {/* Phones and tablets swipe; laptops get a grid, since a mouse cannot easily scroll sideways. */}
+            <div className="flex gap-5 overflow-x-auto scrollbar-hide -mx-4 px-4 pb-2 snap-x lg:grid lg:grid-cols-4 lg:overflow-visible lg:mx-0 lg:px-0 lg:pb-0">
               {services.map(s => (
-                <div key={s.code} className="cab-card snap-start shrink-0 w-[260px] p-6 flex flex-col items-center text-center">
+                <div key={s.code} className="cab-card snap-start shrink-0 w-[260px] lg:w-auto p-6 flex flex-col items-center text-center">
                   <span className="w-16 h-16 rounded-2xl bg-[var(--dash-accent-bg)] text-[var(--dash-accent)] flex items-center justify-center" aria-hidden="true">
                     <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6}><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z" strokeLinejoin="round" /><path d="M14 3v5h5M9 13h6M9 17h4" strokeLinecap="round" strokeLinejoin="round" /></svg>
                   </span>
@@ -139,13 +141,13 @@ export default function DashboardPage() {
 
         {experts.length > 0 && (
           <section aria-labelledby="experts">
-            <div className="flex items-center gap-4 mb-5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-5">
               <h2 id="experts" className="font-[family-name:var(--font-heading)] text-[28px] font-bold text-[var(--dash-text)]">Рекомендовані експерти</h2>
               <Link href="/dashboard/experts" className="cab-chip hover:border-[var(--dash-accent)] hover:text-[var(--dash-accent)] uppercase tracking-wide !text-[11px] font-semibold">Усі експерти</Link>
             </div>
-            <div className="flex gap-5 overflow-x-auto scrollbar-hide -mx-4 px-4 pb-2 snap-x">
+            <div className="flex gap-5 overflow-x-auto scrollbar-hide -mx-4 px-4 pb-2 snap-x lg:grid lg:grid-cols-3 xl:grid-cols-4 lg:overflow-visible lg:mx-0 lg:px-0 lg:pb-0 lg:[&>*:nth-child(n+7)]:hidden xl:[&>*:nth-child(n+7)]:flex">
               {experts.map(e => (
-                <Link key={e.id} href={`/dashboard/experts?id=${e.id}`} className="cab-card cab-card-hover snap-start shrink-0 w-[300px] p-5 flex flex-col">
+                <Link key={e.id} href={`/dashboard/experts?id=${e.id}`} className="cab-card cab-card-hover snap-start shrink-0 w-[300px] lg:w-auto p-5 flex flex-col">
                   <div className="flex items-center gap-3">
                     <ExpertAvatar name={e.name} size={56} withPill={false} />
                     <div className="min-w-0">

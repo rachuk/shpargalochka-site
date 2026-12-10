@@ -149,7 +149,7 @@ export default function ProfilePage() {
         </div>
       </section>
 
-      <button type="button" onClick={logout} className="text-sm font-semibold text-red-600 hover:underline">Вийти з акаунта</button>
+      <button type="button" onClick={logout} className="py-2 -my-2 text-sm font-semibold text-red-600 hover:underline">Вийти з акаунта</button>
       {asExpert && (
         <SideDrawer open={preview} onClose={() => setPreview(false)} label="Ваш профіль очима замовника">
           <ExpertProfile executorId={user.id} name={user.name || 'Експерт'} />

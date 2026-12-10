@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { alternates: { canonical: '/contacts' }, title: 'Контакти', description: "Зв'яжіться з нами через Telegram-бот або електронну пошту." };
+export const metadata: Metadata = { alternates: { canonical: '/contacts' }, title: 'Контакти й підтримка', description: "Як зв'язатися з підтримкою Шпаргалочки, створити завдання на сайті чи в Telegram-боті, і відповіді на часті питання про оплату та гарантії." };
 
 const FAQ_ITEMS = [
-  { q: 'Як замовити роботу?', a: 'Напишіть у наш Telegram-бот, опишіть завдання — і ми підберемо автора.' },
+  { q: 'Як замовити роботу?', a: 'Створіть завдання на сайті або в Telegram-боті. Експерти запропонують ціну, а ви оберете за рейтингом і відгуками.' },
   { q: 'Скільки коштує робота?', a: 'Ціна залежить від типу роботи, обсягу та термінів. Автор запропонує ціну після ознайомлення із завданням.' },
-  { q: 'Які гарантії?', a: 'Безкоштовні доопрацювання, контроль якості через рейтинги, конфіденційність замовлень.' },
+  { q: 'Які гарантії?', a: 'Гроші заморожені на платформі, поки ви не приймете роботу. Після здачі є 10 днів, щоб перевірити її й попросити безкоштовні правки в межах завдання.' },
   { q: 'Як стати автором?', a: "Заповніть анкету на сторінці \"Стати автором\" — ми напишемо вам з наступними кроками." },
 ];
 
@@ -35,17 +35,17 @@ export default function ContactsPage() {
     <div className="max-w-4xl mx-auto px-4 py-12">
       <h1 className="text-3xl font-bold mb-8">Контакти</h1>
       <div className="grid sm:grid-cols-2 gap-6 mb-10">
-        <a href="https://t.me/Shpargalochka_bot" target="_blank" rel="noopener noreferrer" className="block p-8 rounded-2xl border border-gray-100 hover:border-teal-200 hover:shadow-md transition-all text-center">
+        <a href="https://t.me/Shpargalochka_bot" target="_blank" rel="noopener noreferrer" className="block p-6 sm:p-8 rounded-2xl border border-gray-100 hover:border-teal-200 hover:shadow-md transition-all text-center">
           <div className="flex justify-center mb-4"><TelegramIcon /></div>
           <h2 className="text-xl font-bold mb-2">Telegram-бот</h2>
-          <p className="text-gray-600 text-sm mb-4">Основний канал зв&apos;язку. Тут ви можете замовити роботу, відстежити статус та зв&apos;язатися з підтримкою.</p>
+          <p className="text-gray-600 text-sm mb-4">Найшвидший спосіб написати підтримці. Тут також можна створити завдання й стежити за ним.</p>
           <span className="text-teal-700 font-semibold">@Shpargalochka_bot</span>
         </a>
-        <a href="mailto:support@shpargalochka.org.ua" className="block p-8 rounded-2xl border border-gray-100 hover:border-teal-200 hover:shadow-md transition-all text-center">
+        <a href="mailto:support@shpargalochka.org.ua" className="block p-6 sm:p-8 rounded-2xl border border-gray-100 hover:border-teal-200 hover:shadow-md transition-all text-center">
           <div className="flex justify-center mb-4"><EmailIcon /></div>
           <h2 className="text-xl font-bold mb-2">Email</h2>
           <p className="text-gray-600 text-sm mb-4">Для офіційних звернень, пропозицій співпраці та питань щодо партнерства.</p>
-          <span className="text-teal-700 font-semibold">support@shpargalochka.org.ua</span>
+          <span className="text-teal-700 font-semibold [overflow-wrap:anywhere]">support@shpargalochka.org.ua</span>
         </a>
       </div>
       <div className="bg-gray-50 rounded-2xl p-8">

@@ -400,3 +400,9 @@ h1, h2, h3, h4, h5, h6 {
 .cab-drawer { animation: cab-drawer-in .25s var(--cab-ease); box-shadow: var(--cab-shadow-drawer); }
 .cab-backdrop { animation: cab-fade-in .2s ease; }
 @media (prefers-reduced-motion: reduce) { .cab-drawer, .cab-backdrop { animation: none; } }
+
+/* iPhone Safari zooms the whole page into any text field under 16px and does not
+   zoom back out; on phones every field gets 16px so tapping one keeps the layout. */
+@media (max-width: 767px) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; }
+}

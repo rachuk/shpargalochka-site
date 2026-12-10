@@ -165,7 +165,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
   const canSwitchRole = user.is_executor;
   const navItems = isExecutorView ? NAV_EXECUTOR : NAV_CUSTOMER;
   const mobileNavItems = isExecutorView ? MOBILE_NAV_EXECUTOR : MOBILE_NAV_CUSTOMER;
-  const initials = (user.name || 'U').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const initials = (user.name || 'U').split(' ').filter(Boolean).map(w => Array.from(w)[0]).slice(0, 2).join('').toUpperCase();
 
   return (
     <RoleContext.Provider value={{ role, toggle: toggleRole }}>
@@ -176,7 +176,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
           {/* Logo */}
           <Link href="/dashboard" className="flex items-center gap-2 text-[var(--dash-text)] no-underline shrink-0 mr-2">
             <LogoMark size={32} />
-            <span className="font-[family-name:var(--font-heading)] font-extrabold text-[17px] tracking-[-0.02em] hidden sm:inline">Шпаргалочка</span>
+            <span className="font-[family-name:var(--font-heading)] font-extrabold text-[17px] tracking-[-0.02em] hidden sm:inline md:hidden lg:inline">Шпаргалочка</span>
           </Link>
 
           {/* Desktop nav */}
@@ -206,7 +206,8 @@ function DashboardShell({ children }: { children: ReactNode }) {
           {!isExecutorView && (
             <Link href="/dashboard/orders/new" className="hidden md:inline-flex cab-btn cab-btn-primary !h-10 !px-4 !text-[13px]">
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-              Створити завдання
+              {/* Tablets: the full label pushes the avatar off screen. */}
+              <span className="lg:hidden">Створити</span><span className="hidden lg:inline">Створити завдання</span>
             </Link>
           )}
 
@@ -260,7 +261,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
 
           {/* Balance */}
           {isExecutorView && user.balance && Number(user.balance) > 0 && (
-            <div className="hidden sm:flex items-center gap-1 text-sm">
+            <div className="hidden sm:flex items-center gap-1 text-sm whitespace-nowrap">
               <span className="font-semibold text-[var(--dash-text)]">{user.balance} ₴</span>
             </div>
           )}

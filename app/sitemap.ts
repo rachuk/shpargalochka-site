@@ -12,6 +12,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: 'https://shpargalochka.org.ua/blog', changeFrequency: 'weekly', priority: 0.9 },
     { url: 'https://shpargalochka.org.ua/reviews', changeFrequency: 'monthly', priority: 0.7 },
     { url: 'https://shpargalochka.org.ua/authors', changeFrequency: 'monthly', priority: 0.7 },
+    { url: 'https://shpargalochka.org.ua/helpers', changeFrequency: 'weekly', priority: 0.7 },
     { url: 'https://shpargalochka.org.ua/about', changeFrequency: 'monthly', priority: 0.5 },
     { url: 'https://shpargalochka.org.ua/contacts', changeFrequency: 'monthly', priority: 0.5 },
     { url: 'https://shpargalochka.org.ua/privacy', changeFrequency: 'yearly', priority: 0.3 },

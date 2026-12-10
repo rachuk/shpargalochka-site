@@ -223,7 +223,7 @@ export default function OrderDetailPage() {
         <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
           <div className="min-w-0 flex-1">
             <nav className="text-[13px] text-[var(--dash-text-muted)] mb-1" aria-label="Навігація">
-              <Link href="/dashboard/orders" className="hover:text-[var(--dash-accent)]">Мої завдання</Link>
+              <Link href="/dashboard/orders" className="inline-block py-1 hover:text-[var(--dash-accent)]">Мої завдання</Link>
               <span className="mx-1.5">/</span>
               <span>№{task.id}</span>
             </nav>
@@ -232,7 +232,7 @@ export default function OrderDetailPage() {
               {[task.deadline && `Здати до ${deadlineText(task.deadline)}`, task.work_type, task.subject_name].filter(Boolean).join(' · ')}
             </p>
           </div>
-          <div className="flex items-center gap-3 sm:contents">
+          <div className="flex flex-wrap items-center gap-3 sm:contents">
           <TaskStatusBadge status={inModeration || rawStatus === 'rejected' ? rawStatus! : task.status} />
           <button type="button" onClick={() => setDetailsOpen(v => !v)} aria-expanded={detailsOpen}
             className="cab-btn cab-btn-outline ml-auto sm:ml-0">
@@ -375,7 +375,7 @@ export default function OrderDetailPage() {
                 <p className="text-sm text-[var(--dash-text-muted)] max-w-sm mx-auto">Перші відгуки зазвичай приходять за кілька хвилин. Сторінка оновиться сама.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 pt-3">
+              <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 pt-3">
                 {sorted.map(o => (
                   <OfferCard
                     key={o.id}

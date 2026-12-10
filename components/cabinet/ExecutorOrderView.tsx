@@ -30,7 +30,7 @@ export default function ExecutorOrderView({ initial, myId }: { initial: ExecTask
     return (
       <div className="space-y-6">
         <header className="cab-card p-5 sm:p-6">
-          <nav className="text-[13px] text-[var(--dash-text-muted)]"><Link href="/dashboard/work" className="hover:underline">Мої замовлення</Link> / №{task.id}</nav>
+          <nav className="text-[13px] text-[var(--dash-text-muted)]"><Link href="/dashboard/work" className="inline-block py-1 hover:underline">Мої замовлення</Link> / №{task.id}</nav>
           <h1 className="mt-1 font-[family-name:var(--font-heading)] text-2xl sm:text-[28px] leading-tight font-bold text-[var(--dash-text)] break-words">{task.subject}</h1>
           <Meta task={task} />
           <Details task={task} />
@@ -46,7 +46,7 @@ function Details({ task }: { task: ExecTask }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="mt-3">
-      <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="text-sm font-semibold text-[var(--dash-accent)] hover:underline">
+      <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="py-2 -my-2 text-sm font-semibold text-[var(--dash-accent)] hover:underline">
         {open ? 'Сховати опис завдання' : 'Опис завдання і файли'}
       </button>
       {open && (
@@ -81,7 +81,7 @@ function ExchangeOrder({ task, onChanged }: { task: ExecTask; onChanged: (t: Exe
   return (
     <div className="space-y-6">
       <header className="cab-card p-5 sm:p-6">
-        <nav className="text-[13px] text-[var(--dash-text-muted)]"><Link href="/dashboard/available" className="hover:underline">Біржа</Link> / №{task.id}</nav>
+        <nav className="text-[13px] text-[var(--dash-text-muted)]"><Link href="/dashboard/available" className="inline-block py-1 hover:underline">Біржа</Link> / №{task.id}</nav>
         <h1 className="mt-1 font-[family-name:var(--font-heading)] text-2xl sm:text-[28px] leading-tight font-bold text-[var(--dash-text)] break-words">{task.subject}</h1>
         <Meta task={task} />
         <p className="mt-2 flex flex-wrap gap-2 text-[13px]">

@@ -57,6 +57,7 @@ export default function ChatPanel({ chatKey, load, send, upload, isMine, thirdPa
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const lastIdRef = useRef<number | null>(null);
   const loadRef = useRef(load);
@@ -68,7 +69,8 @@ export default function ChatPanel({ chatKey, load, send, upload, isMine, thirdPa
     const last = list.at(-1)?.id ?? null;
     if (last !== lastIdRef.current) {
       lastIdRef.current = last;
-      setTimeout(() => endRef.current?.scrollIntoView({ block: 'end' }), 30);
+      // Scroll only the message list: scrollIntoView would also move the whole page on phones.
+      setTimeout(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, 30);
     }
   }, []);
 
@@ -115,7 +117,7 @@ export default function ChatPanel({ chatKey, load, send, upload, isMine, thirdPa
   let lastDay = '';
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex-1 overflow-y-auto chat-scroll px-4 sm:px-6 py-4 space-y-3 bg-white" aria-live="polite">
+      <div ref={listRef} className="flex-1 overflow-y-auto chat-scroll px-4 sm:px-6 py-4 space-y-3 bg-white" aria-live="polite">
         {safetyNote && (
           <div className="mx-auto max-w-md rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-[13px] leading-[18px] text-amber-900">
             <strong className="block mb-0.5">Не передавайте контакти і не платіть напряму</strong>

@@ -48,7 +48,9 @@ export default function ExpertsPage() {
   useEffect(() => {
     setData(null);
     const q = new URLSearchParams({ limit: String(PAGE_SIZE), page: String(page), sort, ...(subject ? { subject } : {}) });
-    fetch(`/api/v1/public/executors/?${q}`).then(r => r.json()).then(setData).catch(() => setData({ executors: [], total: 0, pages: 0, page: 1 }));
+    fetch(`/api/v1/public/executors/?${q}`).then(r => r.json())
+      // Some old subject records are bare numbers ("145"); keep only real names.
+      .then((d: Page) => setData({ ...d, executors: (d.executors || []).map(e => ({ ...e, subjects: (e.subjects || []).filter(s => /\p{L}{2}/u.test(s.name)) })) })).catch(() => setData({ executors: [], total: 0, pages: 0, page: 1 }));
   }, [sort, subject, page]);
 
   // A link like /dashboard/experts?id=42 (from the cabinet home) opens that profile.
@@ -107,9 +109,9 @@ export default function ExpertsPage() {
                 {e.criteria_averages?.punctuality != null && <>, вчасність {e.criteria_averages.punctuality.toFixed(1)} з 5</>}
                 {e.recommend_rate != null && <>, рекомендують {Math.round(e.recommend_rate)}%</>}
               </p>
-              <div className="mt-auto pt-5 flex gap-3">
-                <button type="button" onClick={() => setOpened({ id: e.id, name: e.name })} className="cab-btn cab-btn-soft flex-1">Профіль</button>
-                <Link href="/dashboard/orders/new" className="cab-btn cab-btn-outline flex-1">Створити завдання</Link>
+              <div className="mt-auto pt-5 flex flex-col min-[360px]:flex-row gap-3">
+                <button type="button" onClick={() => setOpened({ id: e.id, name: e.name })} className="cab-btn cab-btn-soft min-[360px]:flex-1">Профіль</button>
+                <Link href="/dashboard/orders/new" className="cab-btn cab-btn-outline min-[360px]:flex-1">Створити завдання</Link>
               </div>
             </article>
           ))}

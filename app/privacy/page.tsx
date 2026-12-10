@@ -4,9 +4,9 @@ export const metadata: Metadata = { alternates: { canonical: '/privacy' }, title
 
 export default function PrivacyPage() {
   return (
-    <div className="max-w-3xl mx-auto px-4 py-12 prose prose-gray">
+    <div className="max-w-3xl mx-auto px-4 py-12 prose prose-gray [overflow-wrap:anywhere]">
       <h1>Політика конфіденційності</h1>
-      <p className="text-sm text-gray-500">Остання редакція: 1 січня 2025 року</p>
+      <p className="text-sm text-gray-500">Остання редакція: 10 грудня 2026 року</p>
       <h2>1. Загальні положення</h2>
       <p>Ця Політика конфіденційності описує, як сервіс «Шпаргалочка» збирає, використовує, зберігає та захищає персональні дані користувачів.</p>
       <h2>2. Дані, які ми збираємо</h2>

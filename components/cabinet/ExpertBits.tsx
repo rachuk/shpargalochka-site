@@ -83,9 +83,12 @@ export function SafeDeal() {
     <span className="relative inline-flex">
       <button
         type="button"
-        className="text-[var(--dash-accent)] rounded focus-visible:outline-2 focus-visible:outline-[var(--color-brand-500)]"
+        className="p-0.5 -m-0.5 text-[var(--dash-accent)] rounded focus-visible:outline-2 focus-visible:outline-[var(--color-brand-500)]"
         aria-describedby={open ? tipId : undefined}
         aria-label="Безпечна угода"
+        // iPhone Safari does not focus a tapped button, so a touch toggles the hint
+        // (a tap also fires mouseenter, which is why this is not a plain onClick toggle).
+        onPointerUp={e => { if (e.pointerType !== 'mouse') setOpen(v => !v); }}
         onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
         onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
       >

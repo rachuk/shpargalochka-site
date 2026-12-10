@@ -97,7 +97,7 @@ export default function OfferCard({ offer, canChoose, onChoose, onChat, onProfil
           {price ? (
             <>
               <SafeDeal />
-              <span className="font-[family-name:var(--font-heading)] font-bold text-2xl leading-7 text-[var(--dash-text)]">{uah(price)}</span>
+              <span className="font-[family-name:var(--font-heading)] font-bold text-2xl leading-7 text-[var(--dash-text)] whitespace-nowrap">{uah(price)}</span>
             </>
           ) : (
             <span className="text-sm text-[var(--dash-text-muted)]">Ціна договірна</span>
