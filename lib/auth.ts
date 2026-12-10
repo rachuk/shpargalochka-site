@@ -47,7 +47,51 @@ export interface UserInfo {
   bonus_balance: string;
   city: string;
   bio: string;
+  /** Sign-in methods on the account. */
+  email?: string | null;
+  google_linked?: boolean;
+  telegram_linked?: boolean;
 }
+
+export interface LoginConfig { email: boolean; google_client_id: string }
+
+/** POST without a session (sign-in endpoints); throws the API's message. */
+async function publicPost<T>(path: string, body: object): Promise<T> {
+  const token = getAccessToken();
+  const res = await fetch(`${MINIAPP_API}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+  return json as T;
+}
+
+export async function getLoginConfig(): Promise<LoginConfig> {
+  const res = await fetch(`${MINIAPP_API}/auth/config/`);
+  return res.ok ? res.json() : { email: false, google_client_id: '' };
+}
+
+type Session = { access: string; refresh: string; created: boolean; user: { id: number; name: string } };
+
+export const requestEmailCode = (email: string, link = false) => publicPost('/auth/email/request/', { email, link });
+
+export async function loginWithEmailCode(email: string, code: string): Promise<boolean> {
+  const s = await publicPost<Session>('/auth/email/verify/', { email, code });
+  setTokens(s.access, s.refresh);
+  return s.created;
+}
+
+export async function loginWithGoogle(credential: string): Promise<boolean> {
+  const s = await publicPost<Session>('/auth/google/', { credential });
+  setTokens(s.access, s.refresh);
+  return s.created;
+}
+
+export const linkEmail = (email: string, code: string) => publicPost('/auth/email/link/', { email, code });
+export const linkGoogle = (credential: string) => publicPost('/auth/google/', { credential, link: true });
+export const linkTelegram = (data: TelegramLoginData) => publicPost('/auth/telegram/link/', data);
 
 export async function loginWithTelegram(data: TelegramLoginData): Promise<UserInfo> {
   const res = await fetch(`${MINIAPP_API}/auth/telegram-login/`, {

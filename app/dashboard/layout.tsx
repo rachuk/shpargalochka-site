@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 import { fetchAuth } from '@/lib/auth';
-import { plural } from '@/lib/cabinet';
+import { NOTES_CHANGED, fetchNotifications, markAllRead, markRead, notifyTime, type NotificationItem } from '@/lib/notifications';
 import type { ReactNode } from 'react';
 
 type ActiveRole = 'customer' | 'executor';
@@ -58,7 +58,8 @@ function DashboardShell({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<ActiveRole>('customer');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<{ id: string | number; text: string; time: string; href?: string }[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadNotes, setUnreadNotes] = useState(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -85,56 +86,28 @@ function DashboardShell({ children }: { children: ReactNode }) {
     } catch { /* ignore */ }
   }, []);
 
-  // Customer: what needs their attention now, each item a link to where to act.
-  const pollCustomerAttention = useCallback(async () => {
-    type T = { id: number; subject: string; raw_status?: string; status: string; bids_count?: number; deadline: string | null;
-      requests?: { refund?: { mine: boolean; initiator: string | null }; rework?: { mine: boolean } }; review?: { grades: Record<string, number> } | null };
-    type C = { id: number | string; executor: { name: string }; unread_count: number; last_message: { created_at: string | null } | null };
-    const [tasks, chats] = await Promise.all([
-      fetchAuth<T[]>('/tasks/my_tasks/').catch(() => [] as T[]),
-      fetchAuth<C[]>('/chats/').catch(() => [] as C[]),
-    ]);
-    const items: { id: string; text: string; time: string; href: string }[] = [];
-    for (const t of tasks) {
-      const st = t.raw_status ?? t.status;
-      const subj = `«${t.subject.slice(0, 40)}»`;
-      if (st === 'guarantee') items.push({ id: `g${t.id}`, text: `Роботу здано: ${subj}. Перевірте й прийміть`, time: '', href: `/dashboard/orders/${t.id}` });
-      if (t.requests?.refund && !t.requests.refund.mine && t.requests.refund.initiator === 'executor') items.push({ id: `rf${t.id}`, text: `Експерт пропонує перерахунок: ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
-      if (t.requests?.rework && !t.requests.rework.mine) items.push({ id: `rw${t.id}`, text: `Експерт пропонує доопрацювання: ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
-      if (st === 'published' && (t.bids_count ?? 0) > 0) items.push({ id: `b${t.id}`, text: `${t.bids_count} ${plural(t.bids_count ?? 0, 'відгук', 'відгуки', 'відгуків')} на ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
-      if (st === 'completed' && t.review && Object.keys(t.review.grades || {}).length < 5) items.push({ id: `r${t.id}`, text: `Оцініть експерта за ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
-    }
-    for (const c of chats) {
-      if (c.unread_count > 0) items.push({ id: `c${c.id}`, text: `${c.unread_count} ${plural(c.unread_count, 'нове повідомлення', 'нові повідомлення', 'нових повідомлень')} від ${c.executor.name.split(' ')[0]}`, time: c.last_message?.created_at ? new Date(c.last_message.created_at).toLocaleDateString('uk-UA') : '', href: `/dashboard/chats?chat=${c.id}` });
-    }
-    setNotifications(items.slice(0, 8));
+  // The notification centre (bot/services/notify.py): every event for this person.
+  const pollNotifications = useCallback(async () => {
+    try {
+      const data = await fetchNotifications(15);
+      if (data) { setNotifications(data.results ?? []); setUnreadNotes(data.unread ?? 0); }
+    } catch { /* ignore */ }
   }, []);
 
-  const pollNotifications = useCallback(async () => {
-    if (role === 'customer') { await pollCustomerAttention().catch(() => {}); return; }
-    type T = { id: number; subject: string; raw_status?: string; status: string; deadline: string | null;
-      requests?: { refund?: { mine: boolean }; rework?: { mine: boolean } } };
-    type B = { id: number; task_id: number; state_refuse: boolean; task_brief: { subject: string; chosen_me: boolean } | null };
-    try {
-      const [tasks, bids] = await Promise.all([
-        fetchAuth<T[]>('/tasks/executor_tasks/').catch(() => [] as T[]),
-        fetchAuth<B[]>('/feedbacks/my/').catch(() => [] as B[]),
-      ]);
-      const items: { id: string; text: string; time: string; href: string }[] = [];
-      for (const t of tasks ?? []) {
-        const st = t.raw_status ?? t.status;
-        const subj = `«${t.subject.slice(0, 40)}»`;
-        if (st === 'confirming') items.push({ id: `c${t.id}`, text: `Замовник оплатив ${subj}. Підтвердьте старт`, time: '', href: `/dashboard/orders/${t.id}` });
-        if (t.requests?.refund && !t.requests.refund.mine) items.push({ id: `rf${t.id}`, text: `Замовник просить перерахунок: ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
-        if (t.requests?.rework && !t.requests.rework.mine) items.push({ id: `rw${t.id}`, text: `Замовник пропонує доопрацювання: ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
-        if (st === 'in_work' && t.deadline && new Date(t.deadline).getTime() - Date.now() < 86400000) items.push({ id: `d${t.id}`, text: `Термін спливає: ${subj}`, time: '', href: `/dashboard/orders/${t.id}` });
-      }
-      // Freshly chosen: the offer won, the order waits for the start confirmation above.
-      const chosen = (bids ?? []).filter(b => b.task_brief?.chosen_me).length;
-      if (!items.length && chosen) items.push({ id: 'chosen', text: `Вас обрали в ${chosen} ${chosen === 1 ? 'замовленні' : 'замовленнях'}`, time: '', href: '/dashboard/work' });
-      setNotifications(items.slice(0, 8));
-    } catch { /* ignore */ }
-  }, [role, pollCustomerAttention]);
+  const openNote = useCallback((n: NotificationItem) => {
+    setNotifOpen(false);
+    if (!n.read) {
+      setNotifications(list => list.map(x => (x.id === n.id ? { ...x, read: true } : x)));
+      setUnreadNotes(u => Math.max(0, u - 1));
+      markRead([n.id]).catch(() => {});
+    }
+  }, []);
+
+  const readAll = useCallback(() => {
+    setNotifications(list => list.map(x => ({ ...x, read: true })));
+    setUnreadNotes(0);
+    markAllRead().catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -154,6 +127,19 @@ function DashboardShell({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => { setDropdownOpen(false); setNotifOpen(false); }, [pathname]);
+
+  useEffect(() => {
+    const refresh = () => { pollNotifications(); };
+    window.addEventListener(NOTES_CHANGED, refresh);
+    return () => window.removeEventListener(NOTES_CHANGED, refresh);
+  }, [pollNotifications]);
+
+  // Esc closes the profile menu and the notifications panel.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setDropdownOpen(false); setNotifOpen(false); } };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   if (isLoading) {
     return (
@@ -233,35 +219,40 @@ function DashboardShell({ children }: { children: ReactNode }) {
 
           {/* Notifications bell */}
           <div className="relative" ref={notifRef}>
-            <button onClick={() => setNotifOpen(v => !v)} aria-label={notifications.length ? `Сповіщення, ${notifications.length}` : 'Сповіщення'} aria-expanded={notifOpen} className="relative p-2 rounded-full hover:bg-gray-100 text-[var(--dash-text-muted)] transition-colors">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" /></svg>
-              {notifications.length > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full" />}
+            <button onClick={() => setNotifOpen(v => !v)} aria-label={unreadNotes ? `Сповіщення, ${unreadNotes} нових` : 'Сповіщення'} aria-expanded={notifOpen} className="relative p-2 rounded-full hover:bg-gray-100 text-[var(--dash-text-muted)] transition-colors">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" /></svg>
+              {unreadNotes > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 flex items-center justify-center px-1">{unreadNotes > 99 ? '99+' : unreadNotes}</span>
+              )}
             </button>
             {notifOpen && (
-              <div className="absolute right-0 top-full mt-1 w-[min(20rem,calc(100vw-2rem))] bg-white rounded-2xl border border-[var(--dash-border)] shadow-2xl z-50 animate-slide-up overflow-hidden">
-                <div className="px-4 py-3 border-b border-[var(--dash-border)] flex items-center justify-between">
+              <div className="fixed left-3 right-3 top-[60px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-1 sm:w-[23rem] bg-white rounded-2xl border border-[var(--dash-border)] shadow-2xl z-50 animate-slide-up overflow-hidden">
+                <div className="px-4 py-3 border-b border-[var(--dash-border)] flex items-center justify-between gap-3">
                   <h3 className="text-sm font-bold text-[var(--dash-text)]">Сповіщення</h3>
-                  {notifications.length > 0 && <span className="text-[10px] text-[var(--dash-text-muted)]">{notifications.length}</span>}
+                  {unreadNotes > 0 && <button type="button" onClick={readAll} className="text-[12px] font-semibold text-[var(--dash-accent)] hover:underline">Прочитати всі</button>}
                 </div>
                 {notifications.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-sm text-[var(--dash-text-muted)]">Усе під контролем: нічого не чекає на вашу дію</div>
+                  <div className="px-4 py-8 text-center text-sm text-[var(--dash-text-muted)]">Тут з’являтимуться відгуки, повідомлення й зміни у ваших замовленнях.</div>
                 ) : (
-                  <div className="max-h-72 overflow-y-auto divide-y divide-[var(--dash-border)]">
-                    {notifications.map(n => {
-                      const body = (
-                        <>
-                          <p className="text-sm text-[var(--dash-text)] line-clamp-2">{n.text}</p>
-                          {n.time && <p className="text-[11px] text-[var(--dash-text-muted)] mt-1">{n.time}</p>}
-                        </>
-                      );
-                      return n.href ? (
-                        <Link key={n.id} href={n.href} onClick={() => setNotifOpen(false)} className="block px-4 py-3 hover:bg-[var(--dash-accent-bg)] transition-colors">{body}</Link>
-                      ) : (
-                        <div key={n.id} className="px-4 py-3">{body}</div>
-                      );
-                    })}
-                  </div>
+                  <ul className="max-h-[22rem] overflow-y-auto divide-y divide-[var(--dash-border)]">
+                    {notifications.map(n => (
+                      <li key={n.id}>
+                        <Link href={n.url || '/dashboard'} onClick={() => openNote(n)} className={`flex gap-3 px-4 py-3 hover:bg-[var(--dash-accent-bg)] transition-colors ${n.read ? '' : 'bg-[var(--dash-accent-bg)]/40'}`}>
+                          <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${n.read ? 'bg-transparent' : 'bg-[var(--dash-accent)]'}`} aria-hidden="true" />
+                          <span className="min-w-0">
+                            <span className={`block text-sm text-[var(--dash-text)] line-clamp-2 ${n.read ? '' : 'font-semibold'}`}>{n.title}{n.count > 1 ? ` · ${n.count}` : ''}</span>
+                            {n.body && <span className="block text-[13px] text-[var(--dash-text-muted)] line-clamp-2 mt-0.5">{n.body}</span>}
+                            <span className="block text-[11px] text-[var(--dash-text-muted)] mt-1">{notifyTime(n.created_at)}</span>
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
                 )}
+                <div className="px-4 py-2.5 border-t border-[var(--dash-border)] flex justify-between text-[13px]">
+                  <Link href="/dashboard/notifications" onClick={() => setNotifOpen(false)} className="font-semibold text-[var(--dash-accent)] hover:underline">Усі сповіщення</Link>
+                  <Link href="/dashboard/settings" onClick={() => setNotifOpen(false)} className="text-[var(--dash-text-muted)] hover:underline">Налаштування</Link>
+                </div>
               </div>
             )}
           </div>
@@ -293,6 +284,10 @@ function DashboardShell({ children }: { children: ReactNode }) {
                 <Link href="/dashboard/profile" className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-accent-bg)] transition-colors">
                   <svg className="w-4 h-4 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" /></svg>
                   Профіль
+                </Link>
+                <Link href="/dashboard/settings" className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-accent-bg)] transition-colors">
+                  <svg className="w-4 h-4 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M10.3 4.3c.4-1.7 3-1.7 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 00-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 00-2.5-1c-1.6.9-3.3-.9-2.4-2.4a1.7 1.7 0 00-1.1-2.6c-1.7-.4-1.7-3 0-3.4a1.7 1.7 0 001.1-2.5c-.9-1.6.8-3.3 2.4-2.4a1.7 1.7 0 002.5-1.1z" /><circle cx="12" cy="12" r="3" /></svg>
+                  Налаштування
                 </Link>
                 <Link href="/dashboard/balance" className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-accent-bg)] transition-colors">
                   <svg className="w-4 h-4 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M3 7.5A2.5 2.5 0 015.5 5h13A2.5 2.5 0 0121 7.5v9a2.5 2.5 0 01-2.5 2.5h-13A2.5 2.5 0 013 16.5v-9zM16 12h2" /></svg>

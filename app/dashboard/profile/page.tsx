@@ -136,9 +136,17 @@ export default function ProfilePage() {
       <section className="cab-card p-6 sm:p-7">
         <h2 className="font-semibold text-lg text-[var(--dash-text)]">Сповіщення</h2>
         <p className="mt-2 text-[15px] leading-[22px] text-[var(--dash-text-muted)] max-w-2xl">
-          {asExpert ? 'Нові завдання з ваших предметів, повідомлення замовників і зміни статусу замовлень приходять у Telegram-бот, щоб ви нічого не пропустили навіть із закритим сайтом.' : 'Нові відгуки, повідомлення експертів і зміни статусу завдань приходять у Telegram-бот, щоб ви нічого не пропустили навіть із закритим сайтом.'}
+          {user.telegram_linked === false
+            ? 'Сповіщення приходять на сайт, у браузер і на пошту — оберіть, які саме. Підключіть Telegram, щоб отримувати їх ще й у боті.'
+            : asExpert ? 'Нові завдання з ваших предметів, повідомлення замовників і зміни статусу замовлень приходять у Telegram-бот і на сайт. Оберіть, що ще дублювати в браузер і на пошту.'
+            : 'Нові відгуки, повідомлення експертів і зміни статусу завдань приходять у Telegram-бот і на сайт. Оберіть, що ще дублювати в браузер і на пошту.'}
         </p>
-        <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="cab-btn cab-btn-outline mt-4">Відкрити бота</a>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link href="/dashboard/settings" className="cab-btn cab-btn-primary">Налаштувати сповіщення</Link>
+          {user.telegram_linked !== false
+            ? <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="cab-btn cab-btn-outline">Відкрити бота</a>
+            : <Link href="/dashboard/settings#logins-h" className="cab-btn cab-btn-outline">Підключити Telegram</Link>}
+        </div>
       </section>
 
       <button type="button" onClick={logout} className="text-sm font-semibold text-red-600 hover:underline">Вийти з акаунта</button>

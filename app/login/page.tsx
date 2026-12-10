@@ -1,18 +1,77 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
-import type { TelegramLoginData } from '@/lib/auth';
+import { getLoginConfig, loginWithEmailCode, loginWithGoogle, requestEmailCode, type LoginConfig, type TelegramLoginData } from '@/lib/auth';
+import { GoogleButton, TelegramButton } from '@/components/auth/LoginButtons';
+
+function EmailLogin({ onDone }: { onDone: () => Promise<void> }) {
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function send(e?: React.FormEvent) {
+    e?.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await requestEmailCode(email.trim());
+      setSent(true);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Не вдалося надіслати код');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verify(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await loginWithEmailCode(email.trim(), code.trim());
+      await onDone();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Невірний код');
+      setBusy(false);
+    }
+  }
+
+  return !sent ? (
+    <form onSubmit={send} className="space-y-3 text-left">
+      <label htmlFor="login-email" className="block text-sm font-semibold text-[var(--dash-text)]">Пошта</label>
+      <input id="login-email" type="email" inputMode="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)}
+        placeholder="name@gmail.com" className="cab-input w-full" />
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      <button type="submit" disabled={busy || !email.includes('@')} className="cab-btn cab-btn-primary w-full">{busy ? 'Надсилаємо…' : 'Отримати код'}</button>
+    </form>
+  ) : (
+    <form onSubmit={verify} className="space-y-3 text-left">
+      <p className="text-sm text-[var(--dash-text)]">Код надіслано на <strong>{email}</strong>. Він діє 15 хвилин.</p>
+      <label htmlFor="login-code" className="block text-sm font-semibold text-[var(--dash-text)]">Код з листа</label>
+      <input id="login-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={code}
+        onChange={e => setCode(e.target.value.replace(/\D/g, ''))} placeholder="000000" className="cab-input w-full tracking-[0.4em] text-center text-lg" />
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      <button type="submit" disabled={busy || code.length !== 6} className="cab-btn cab-btn-primary w-full">{busy ? 'Входимо…' : 'Увійти'}</button>
+      <div className="flex justify-between text-[13px]">
+        <button type="button" onClick={() => { setSent(false); setCode(''); setError(''); }} className="text-[var(--dash-text-muted)] hover:underline">Інша пошта</button>
+        <button type="button" onClick={() => send()} disabled={busy} className="font-semibold text-[var(--dash-accent)] hover:underline">Надіслати ще раз</button>
+      </div>
+    </form>
+  );
+}
 
 function LoginForm() {
-  const { user, isLoading, login } = useAuth();
+  const { user, isLoading, login, finishLogin } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const widgetRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
+  const [config, setConfig] = useState<LoginConfig | null>(null);
 
   const next = searchParams.get('next') || '/dashboard';
 
@@ -20,35 +79,23 @@ function LoginForm() {
     if (!isLoading && user) router.replace(next);
   }, [user, isLoading, router, next]);
 
-  useEffect(() => {
-    if (isLoading || user) return;
+  useEffect(() => { getLoginConfig().then(setConfig).catch(() => setConfig({ email: false, google_client_id: '' })); }, []);
 
-    (window as any).onTelegramAuth = async (data: TelegramLoginData) => {
-      setError('');
-      setLoggingIn(true);
-      try {
-        await login(data);
-        router.replace(next);
-      } catch (e: any) {
-        setError(e.message || 'Помилка авторизації');
-        setLoggingIn(false);
-      }
-    };
-
-    const script = document.createElement('script');
-    script.src = 'https://telegram.org/js/telegram-widget.js?22';
-    script.setAttribute('data-telegram-login', 'Shpargalochka_bot');
-    script.setAttribute('data-size', 'large');
-    script.setAttribute('data-radius', '12');
-    script.setAttribute('data-onauth', 'onTelegramAuth(user)');
-    script.setAttribute('data-request-access', 'write');
-    script.async = true;
-
-    if (widgetRef.current) {
-      widgetRef.current.innerHTML = '';
-      widgetRef.current.appendChild(script);
+  const run = useCallback(async (step: () => Promise<void>) => {
+    setError('');
+    setLoggingIn(true);
+    try {
+      await step();
+      router.replace(next);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Помилка авторизації');
+      setLoggingIn(false);
     }
-  }, [isLoading, user, login, router, next]);
+  }, [router, next]);
+
+  const onTelegram = useCallback((data: TelegramLoginData) => run(() => login(data)), [run, login]);
+  const onGoogle = useCallback((credential: string) => run(async () => { await loginWithGoogle(credential); await finishLogin(); }), [run, finishLogin]);
+  const afterEmail = useCallback(async () => { await finishLogin(); router.replace(next); }, [finishLogin, router, next]);
 
   if (isLoading) {
     return (
@@ -137,15 +184,11 @@ function LoginForm() {
               </svg>
             </div>
 
-            <h1 className="text-2xl font-bold text-[var(--dash-text)] mb-2">Вхід до кабінету</h1>
-            <p className="text-[var(--dash-text-muted)] mb-8">
-              Увійдіть через Telegram, щоб перейти до особистого кабінету
-            </p>
+            <h1 className="text-2xl font-bold text-[var(--dash-text)] mb-2">Вхід або реєстрація</h1>
+            <p className="text-[var(--dash-text-muted)] mb-7">Оберіть зручний спосіб. Якщо акаунта ще немає, ми його створимо.</p>
 
             {error && (
-              <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">
-                {error}
-              </div>
+              <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">{error}</div>
             )}
 
             {loggingIn ? (
@@ -154,16 +197,24 @@ function LoginForm() {
                 <span className="text-[var(--dash-text-muted)] text-sm">Входимо...</span>
               </div>
             ) : (
-              <div ref={widgetRef} className="flex justify-center mb-6" />
+              <div className="space-y-3">
+                <TelegramButton onAuth={onTelegram} />
+                {config?.google_client_id && <GoogleButton clientId={config.google_client_id} onCredential={onGoogle} />}
+                {config?.email && (
+                  <>
+                    <div className="flex items-center gap-3 py-2 text-[12px] text-[var(--dash-text-muted)]" aria-hidden="true">
+                      <span className="h-px flex-1 bg-[var(--dash-border)]" />або поштою<span className="h-px flex-1 bg-[var(--dash-border)]" />
+                    </div>
+                    <EmailLogin onDone={afterEmail} />
+                  </>
+                )}
+              </div>
             )}
 
             <div className="mt-8 pt-6 border-t border-[var(--dash-border)]">
-              <p className="text-xs text-[var(--dash-text-muted)]">
-                Ще не маєте акаунту?{' '}
-                <a href="https://t.me/Shpargalochka_bot" target="_blank" rel="noopener noreferrer"
-                  className="text-[var(--dash-accent)] hover:underline font-medium">
-                  Зареєструйтесь через бота
-                </a>
+              <p className="text-xs leading-5 text-[var(--dash-text-muted)]">
+                Уже працюєте в боті? Входьте через Telegram — так у вас буде один акаунт з усіма замовленнями й балансом.
+                Пошту чи Google потім можна прив’язати в налаштуваннях.
               </p>
             </div>
           </div>

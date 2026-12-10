@@ -7,6 +7,8 @@ interface AuthContextType {
   user: UserInfo | null;
   isLoading: boolean;
   login: (data: TelegramLoginData) => Promise<void>;
+  /** After the email or Google sign-in stored the tokens. */
+  finishLogin: () => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
@@ -15,11 +17,20 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   isLoading: true,
   login: async () => {},
+  finishLogin: async () => {},
   logout: () => {},
   refreshUser: async () => {},
 });
 
+// Before launch the cabinet is open only to these people (Telegram ids or emails).
 const ALLOWED_CHAT_IDS = ['229956339', '5609072359'];
+const ALLOWED_EMAILS: string[] = [];
+const CLOSED = 'Платформа тимчасово закрита для нових користувачів. Слідкуйте за оновленнями!';
+
+function allowed(u: UserInfo): boolean {
+  if (!ALLOWED_CHAT_IDS.length && !ALLOWED_EMAILS.length) return true;
+  return ALLOWED_CHAT_IDS.includes(String(u.chat_id)) || (!!u.email && ALLOWED_EMAILS.includes(u.email));
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserInfo | null>(null);
@@ -33,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     fetchMe()
       .then(u => {
-        if (ALLOWED_CHAT_IDS.length > 0 && !ALLOWED_CHAT_IDS.includes(String(u.chat_id))) {
+        if (!allowed(u)) {
           clearTokens();
           setUser(null);
         } else {
@@ -45,11 +56,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(async (data: TelegramLoginData) => {
-    const userInfo = await loginWithTelegram(data);
+    await loginWithTelegram(data);
     const full = await fetchMe();
-    if (ALLOWED_CHAT_IDS.length > 0 && !ALLOWED_CHAT_IDS.includes(String(full.chat_id))) {
+    if (!allowed(full)) {
       clearTokens();
-      throw new Error('Платформа тимчасово закрита для нових користувачів. Слідкуйте за оновленнями!');
+      throw new Error(CLOSED);
+    }
+    setUser(full);
+  }, []);
+
+  const finishLogin = useCallback(async () => {
+    const full = await fetchMe();
+    if (!allowed(full)) {
+      clearTokens();
+      throw new Error(CLOSED);
     }
     setUser(full);
   }, []);
@@ -66,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, isLoading, login, finishLogin, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );
