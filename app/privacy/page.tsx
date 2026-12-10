@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { title: 'Політика конфіденційності', description: 'Політика конфіденційності сервісу Шпаргалочка.' };
+export const metadata: Metadata = { alternates: { canonical: '/privacy' }, title: 'Політика конфіденційності', description: 'Політика конфіденційності сервісу Шпаргалочка.' };
 
 export default function PrivacyPage() {
   return (

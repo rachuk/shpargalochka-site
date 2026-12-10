@@ -53,7 +53,7 @@ export interface UserInfo {
   telegram_linked?: boolean;
 }
 
-export interface LoginConfig { email: boolean; google_client_id: string }
+export interface LoginConfig { email: boolean; google_client_id: string; telegram_bot_id?: string }
 
 /** POST without a session (sign-in endpoints); throws the API's message. */
 async function publicPost<T>(path: string, body: object): Promise<T> {
@@ -64,29 +64,36 @@ async function publicPost<T>(path: string, body: object): Promise<T> {
     body: JSON.stringify(body),
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(json.error || `HTTP ${res.status}`), { data: json });
   return json as T;
 }
 
 export async function getLoginConfig(): Promise<LoginConfig> {
   const res = await fetch(`${MINIAPP_API}/auth/config/`);
-  return res.ok ? res.json() : { email: false, google_client_id: '' };
+  return res.ok ? res.json() : { email: false, google_client_id: '', telegram_bot_id: '' };
 }
 
-type Session = { access: string; refresh: string; created: boolean; user: { id: number; name: string } };
+export type SessionUser = { id: number; name: string; telegram_linked: boolean; empty: boolean };
+type Session = { access: string; refresh: string; created: boolean; user: SessionUser };
 
 export const requestEmailCode = (email: string, link = false) => publicPost('/auth/email/request/', { email, link });
 
-export async function loginWithEmailCode(email: string, code: string): Promise<boolean> {
+export async function loginWithEmailCode(email: string, code: string): Promise<SessionUser> {
   const s = await publicPost<Session>('/auth/email/verify/', { email, code });
   setTokens(s.access, s.refresh);
-  return s.created;
+  return s.user;
 }
 
-export async function loginWithGoogle(credential: string): Promise<boolean> {
+export async function loginWithGoogle(credential: string): Promise<SessionUser> {
   const s = await publicPost<Session>('/auth/google/', { credential });
   setTokens(s.access, s.refresh);
-  return s.created;
+  return s.user;
+}
+
+/** Move this (empty, site-only) sign-in to the person's Telegram account and sign in there. */
+export async function adoptIntoTelegram(data: TelegramLoginData): Promise<void> {
+  const s = await publicPost<Session>('/auth/telegram/link/', { ...data, adopt: true });
+  setTokens(s.access, s.refresh);
 }
 
 export const linkEmail = (email: string, code: string) => publicPost('/auth/email/link/', { email, code });

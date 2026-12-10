@@ -1,72 +1,94 @@
 import type { Metadata } from 'next';
-import { getStats } from '@/lib/api';
-import { StarRating } from '@/components/StarRating';
+import Link from 'next/link';
+import { getReviews, publicName } from '@/lib/api';
 
 export const metadata: Metadata = {
-  title: 'Відгуки клієнтів',
-  description: 'Відгуки студентів про досвід роботи з авторами на платформі Шпаргалочка.',
+  alternates: { canonical: '/reviews' },
+  title: 'Відгуки замовників про експертів',
+  description: 'Справжні відгуки студентів після приймання роботи: оцінки за якість, швидкість, оформлення й дотримання термінів.',
 };
 
-const TESTIMONIALS = [
-  { name: 'Анна К.', subject: 'Курсова робота з менеджменту', rating: 5, text: 'Автор виконав роботу дуже якісно та вчасно. Курсову прийняли з першого разу, викладач навіть похвалив оформлення. Дуже задоволена!' },
-  { name: 'Олексій М.', subject: 'Дипломна робота з економіки', rating: 5, text: 'Дипломну здав на відмінно. Автор був на зв\'язку протягом усього часу, вносив правки швидко. Рекомендую платформу.' },
-  { name: 'Марія Д.', subject: 'Реферат з психології', rating: 5, text: 'Реферат зробили за два дні, хоча я думала що це нереально. Все оформлено за методичкою мого ВНЗ, унікальність висока.' },
-  { name: 'Дмитро С.', subject: 'Контрольна з вищої математики', rating: 5, text: 'Задачі розв\'язані правильно, з поясненнями кожного кроку. Контрольну написав на 5. Буду звертатися ще.' },
-  { name: 'Ірина В.', subject: 'Магістерська робота з права', rating: 4, text: 'Велика робота, але автор впорався. Були невеликі правки після перевірки викладачем — автор оперативно все виправив. Загалом дуже задоволена.' },
-  { name: 'Сергій Т.', subject: 'Есе з філософії', rating: 5, text: 'Написали цікаве есе з нестандартними аргументами. Викладач оцінив оригінальність думки. Швидко та якісно.' },
-  { name: 'Катерина Л.', subject: 'Звіт з практики', rating: 5, text: 'Звіт оформили ідеально за вимогами кафедри. Все було готово раніше дедлайну. Приємно працювати з відповідальними людьми.' },
-  { name: 'Богдан Р.', subject: 'Презентація для захисту', rating: 5, text: 'Презентація вийшла дуже професійною. Слайди структуровані, графіки зрозумілі. Захист пройшов чудово, дякую!' },
-  { name: 'Юлія Н.', subject: 'Курсова робота з бухгалтерського обліку', rating: 4, text: 'Робота якісна, але довелося чекати трохи довше ніж очікувалося. Зате результат порадував — оцінка 5.' },
-  { name: 'Артем Г.', subject: 'Лабораторні роботи з фізики', rating: 5, text: 'Замовляв серію лабораторних. Всі виконані коректно, з графіками та висновками. Економить купу часу.' },
-];
+const PER_PAGE = 12;
+const CRITERIA: Record<string, string> = { quality: 'Якість', speed: 'Швидкість', design: 'Оформлення', politeness: 'Ввічливість', on_time: 'Вчасно' };
 
-export default async function ReviewsPage() {
-  const stats = await getStats().catch(() => null);
+function Stars({ value, size = 'w-4 h-4' }: { value: number; size?: string }) {
+  return (
+    <span className="inline-flex" aria-label={`Оцінка ${value.toFixed(1)} з 5`}>
+      {[1, 2, 3, 4, 5].map(i => (
+        <svg key={i} className={`${size} ${value >= i - 0.25 ? 'text-amber-400' : 'text-gray-200'}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path d="M9.05 2.93c.3-.92 1.6-.92 1.9 0l1.07 3.29a1 1 0 00.95.69h3.46c.97 0 1.37 1.24.59 1.81l-2.8 2.03a1 1 0 00-.37 1.12l1.07 3.3c.3.91-.75 1.68-1.54 1.11l-2.8-2.03a1 1 0 00-1.17 0l-2.8 2.03c-.78.57-1.84-.2-1.54-1.12l1.07-3.29a1 1 0 00-.36-1.12L2.98 8.72c-.78-.57-.38-1.81.59-1.81h3.46a1 1 0 00.95-.69l1.07-3.29z" />
+        </svg>
+      ))}
+    </span>
+  );
+}
 
-  const jsonLd = stats ? {
-    '@context': 'https://schema.org',
-    '@type': 'Organization',
-    name: 'Шпаргалочка',
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: stats.average_rating.toFixed(1),
-      reviewCount: stats.total_reviews,
-      bestRating: '5',
-      worstRating: '1',
-    },
-  } : null;
+export default async function ReviewsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const page = Math.max(1, Number((await searchParams).page) || 1);
+  const [data, overall] = await Promise.all([
+    getReviews({ limit: PER_PAGE, page, withText: true, quality: true }).catch(() => null),
+    getReviews({ limit: 1 }).catch(() => null),
+  ]);
+  const s = overall?.summary;
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-12">
-      <h1 className="text-3xl font-bold mb-2">Відгуки клієнтів</h1>
-      <p className="text-gray-500 mb-10">
-        Що кажуть студенти про роботу з нашими авторами
-        {stats && <span> · Середній рейтинг <strong className="text-gray-700">{stats.average_rating.toFixed(1)}</strong> на основі {stats.total_reviews} відгуків</span>}
-      </p>
+      <h1 className="font-[family-name:var(--font-heading)] text-3xl sm:text-4xl font-extrabold tracking-tight text-gray-900">Відгуки замовників</h1>
+      <p className="mt-2 text-gray-500 text-lg">Залишити відгук можна лише після приймання роботи, тому тут тільки реальні замовлення.</p>
 
-      <div className="space-y-4">
-        {TESTIMONIALS.map((t, i) => (
-          <div key={i} className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm">
-            <div className="flex items-center justify-between mb-2">
-              <StarRating rating={t.rating} />
-              <span className="text-xs text-gray-400">{t.subject}</span>
-            </div>
-            <p className="text-gray-700 mb-3">{t.text}</p>
-            <p className="text-sm font-semibold text-gray-900">{t.name}</p>
+      {s && (
+        <section className="mt-8 grid gap-4 md:grid-cols-[280px_1fr] rounded-3xl bg-gray-50 p-6" aria-label="Підсумок оцінок">
+          <div>
+            <p className="font-[family-name:var(--font-heading)] text-5xl font-extrabold text-gray-900">{s.average_rating.toFixed(1)}</p>
+            <div className="mt-1"><Stars value={s.average_rating} size="w-5 h-5" /></div>
+            <p className="mt-2 text-sm text-gray-500">{s.total_reviews.toLocaleString('uk-UA')} оцінок · {Math.round(s.recommend_rate)}% рекомендують</p>
           </div>
-        ))}
-      </div>
+          <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {Object.entries(s.criteria_averages || {}).filter(([k]) => CRITERIA[k]).map(([k, v]) => (
+              <div key={k} className="rounded-2xl bg-white p-4">
+                <dt className="text-sm text-gray-500">{CRITERIA[k]}</dt>
+                <dd className="mt-1 text-xl font-bold text-gray-900">{Number(v).toFixed(1)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
 
-      <div className="mt-12 text-center bg-gray-50 rounded-2xl p-8">
-        <h2 className="text-xl font-bold mb-3">Потрібна допомога з навчальною роботою?</h2>
-        <p className="text-gray-500 mb-6">Напишіть у наш Telegram-бот — підберемо автора за рейтингом та відгуками</p>
-        <a href="https://t.me/Shpargalochka_bot" target="_blank" rel="noopener noreferrer"
-          className="inline-block bg-teal-700 hover:bg-teal-800 text-white font-semibold px-8 py-3 rounded-lg transition-colors">
-          Написати в Telegram
-        </a>
-      </div>
+      {!data || data.reviews.length === 0 ? (
+        <p className="mt-10 text-gray-500">Відгуки зараз недоступні. Спробуйте трохи пізніше.</p>
+      ) : (
+        <>
+          <div className="mt-8 grid gap-4 md:grid-cols-2">
+            {data.reviews.map(r => (
+              <figure key={r.id} className="rounded-2xl ring-1 ring-gray-100 p-6 bg-white">
+                <div className="flex items-center justify-between gap-3">
+                  <Stars value={r.rating} />
+                  <span className="text-[12px] text-gray-400">{new Date(r.date).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                </div>
+                <blockquote className="mt-3 text-[15px] leading-6 text-gray-700">«{(r.text || '').trim()}»</blockquote>
+                <figcaption className="mt-4 text-sm">
+                  <span className="font-semibold text-gray-900">{publicName(r.customer_name)}</span>
+                  {r.work_type_name && <span className="text-gray-400"> · {r.work_type_name}</span>}
+                  {r.executor_name && <span className="text-gray-400"> · експерт {r.executor_name}</span>}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+          {data.pages > 1 && (
+            <nav className="mt-10 flex items-center justify-center gap-3" aria-label="Сторінки">
+              {page > 1 && <Link href={page === 2 ? '/reviews' : `/reviews?page=${page - 1}`} className="h-11 px-5 inline-flex items-center rounded-xl ring-1 ring-gray-200 hover:ring-teal-300 font-semibold text-gray-700">← Новіші</Link>}
+              <span className="text-sm text-gray-500">Сторінка {page} з {data.pages}</span>
+              {page < data.pages && <Link href={`/reviews?page=${page + 1}`} className="h-11 px-5 inline-flex items-center rounded-xl ring-1 ring-gray-200 hover:ring-teal-300 font-semibold text-gray-700">Старіші →</Link>}
+            </nav>
+          )}
+        </>
+      )}
 
-      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />}
+      <section className="mt-14 rounded-3xl hero-gradient text-white p-8 sm:p-10 text-center">
+        <h2 className="font-[family-name:var(--font-heading)] text-2xl sm:text-3xl font-extrabold">Хочете так само?</h2>
+        <p className="mt-2 text-gray-300">Опишіть завдання — експерти запропонують ціну, а гроші будуть під захистом до приймання роботи.</p>
+        <Link href="/dashboard/orders/new" className="mt-6 inline-flex h-12 items-center px-7 rounded-xl bg-amber-400 hover:bg-amber-300 text-gray-900 font-semibold">Замовити роботу</Link>
+      </section>
     </div>
   );
 }

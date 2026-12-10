@@ -85,3 +85,50 @@ export async function submitRegistration(payload: RegistrationPayload) {
   }
   return res.json() as Promise<{ id: number; bot_link: string }>;
 }
+
+// --- Real data for the public pages (server side, with the API key) ------------
+
+export interface PublicReview {
+  id: number; text: string | null; date: string; customer_name: string; task_subject: string;
+  rating: number; recommend: boolean; executor_name: string | null; work_type_name: string | null;
+}
+export interface ReviewsPage {
+  reviews: PublicReview[]; total: number; page: number; pages: number;
+  summary: { total_reviews: number; average_rating: number; recommend_rate: number; criteria_averages: Record<string, number> };
+}
+export interface PublicExpert {
+  id: number; name: string; slug: string; bio: string | null; average_rating: number; total_reviews: number;
+  total_tasks: number; recommend_rate: number; subjects: { id: number; name: string; slug: string }[];
+}
+export interface PopularService { code: string; name: string; slug: string; orders: number; experts: number; price_from: number | null }
+
+export const getReviews = (opts: { limit?: number; page?: number; withText?: boolean; quality?: boolean; workType?: string } = {}) => {
+  const q = new URLSearchParams({ limit: String(opts.limit ?? 6), page: String(opts.page ?? 1) });
+  if (opts.withText) q.set('with_text', '1');
+  if (opts.quality) q.set('quality', '1');
+  if (opts.workType) q.set('work_type', opts.workType);
+  return fetchApi<ReviewsPage>(`/reviews/?${q}`, 600);
+};
+
+export const getTopExperts = (limit = 6) =>
+  fetchApi<{ executors: PublicExpert[] }>(`/executors/?limit=${limit}&sort=rating`, 600).then(d => d.executors);
+
+export const getPopularServices = (limit = 20) =>
+  fetchApi<{ items: PopularService[] }>(`/popular-services/?limit=${limit}`, 600).then(d => d.items);
+
+/** "Ім'я П." from a free-form display name; "Студент" when it is not a name. */
+export function publicName(raw: string | null | undefined, fallback = 'Студент'): string {
+  const words = (raw || '').replace(/[^\p{L}\s'’-]/gu, ' ').split(/\s+/).filter(w => /^\p{L}/u.test(w));
+  if (!words.length || words[0].length < 2) return fallback;
+  const first = words[0][0].toUpperCase() + words[0].slice(1).toLowerCase();
+  return words[1] ? `${first} ${words[1][0].toUpperCase()}.` : first;
+}
+
+
+/** For showcase blocks: a review that reads as feedback, not as a question or a chat line. */
+export function isShowcaseReview(r: PublicReview): boolean {
+  const t = (r.text || '').trim();
+  if (t.length < 30 || t.length > 420 || t.includes('?')) return false;
+  if (/^(добр|привіт|здрав|вітаю|hello|hi\b|доброго)/i.test(t)) return false;
+  return r.rating >= 4.5;
+}

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = { alternates: { canonical: '/helpers' },
   title: 'Автори-виконавці',
   description: 'Каталог перевірених авторів-виконавців на платформі Шпаргалочка.',
 };

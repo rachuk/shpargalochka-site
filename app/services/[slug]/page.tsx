@@ -1,9 +1,10 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { getWorkTypes } from '@/lib/api';
+import { getPopularServices, getReviews, getWorkTypes, isShowcaseReview, publicName } from '@/lib/api';
+import QuickTask from '@/components/landing/QuickTask';
 
-const TELEGRAM_BOT = 'https://t.me/shpargalochka_bot';
+const TELEGRAM_BOT = 'https://t.me/Shpargalochka_bot';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -85,15 +86,23 @@ export async function generateStaticParams() {
   return workTypes.map(wt => ({ slug: wt.slug }));
 }
 
+async function serviceFacts(slug: string) {
+  const popular = await getPopularServices(20).catch(() => []);
+  return popular.find(p => p.slug === slug) ?? null;
+}
+
+/** "Курсові роботи" -> "курсову роботу" is not derivable; the plain lower-case name reads fine in titles. */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const workTypes = await getWorkTypes().catch(() => []);
+  const [workTypes, facts] = await Promise.all([getWorkTypes().catch(() => []), serviceFacts(slug)]);
   const wt = workTypes.find(t => t.slug === slug);
   if (!wt) return { title: 'Послуга не знайдена' };
+  const price = facts?.price_from ? ` — від ${facts.price_from} ₴` : '';
   return {
-    title: `${wt.name}: структура, оформлення, поради`,
-    description: `Як написати ${wt.name.toLowerCase()}: покрокова інструкція, вимоги до оформлення, типові помилки. Поради від досвідчених авторів.`,
-    openGraph: { title: `${wt.name} — поради з написання | Шпаргалочка` },
+    alternates: { canonical: `/services/${slug}` },
+    title: `${wt.name} на замовлення${price}`,
+    description: `${wt.name} на замовлення від експертів з рейтингом і відгуками${facts?.price_from ? `, ціни від ${facts.price_from} ₴` : ''}. Безпечна угода: оплата після приймання роботи, 10 днів гарантії й безкоштовні правки.`,
+    openGraph: { title: `${wt.name} на замовлення | Шпаргалочка` },
   };
 }
 
@@ -103,62 +112,105 @@ export default async function ServiceDetailPage({ params }: Props) {
   const workType = workTypes.find(t => t.slug === slug);
   if (!workType) notFound();
 
+  const [facts, reviews] = await Promise.all([
+    serviceFacts(slug),
+    getReviews({ limit: 20, withText: true, quality: true, workType: workType.code }).catch(() => null),
+  ]);
   const content = getContent(slug, workType.name);
+  const related = workTypes.filter(t => t.slug !== slug).slice(0, 8);
 
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'Article',
-    headline: `${workType.name}: структура, оформлення, поради`,
+    '@type': 'Service',
+    name: `${workType.name} на замовлення`,
+    serviceType: workType.name,
     description: content.intro,
-    publisher: { '@type': 'Organization', name: 'Шпаргалочка', url: 'https://shpargalochka.org.ua' },
+    areaServed: 'UA',
+    provider: { '@type': 'Organization', name: 'Шпаргалочка', url: 'https://shpargalochka.org.ua' },
     url: `https://shpargalochka.org.ua/services/${slug}`,
+    ...(facts?.price_from ? { offers: { '@type': 'AggregateOffer', priceCurrency: 'UAH', lowPrice: facts.price_from } } : {}),
+  };
+  const crumbs = {
+    '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Послуги', item: 'https://shpargalochka.org.ua/services' },
+      { '@type': 'ListItem', position: 2, name: workType.name, item: `https://shpargalochka.org.ua/services/${slug}` },
+    ],
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-12">
-      <Link href="/services" className="text-sm text-teal-700 hover:underline mb-6 inline-block">&larr; Усі послуги</Link>
-      <h1 className="text-3xl font-bold mb-6">{workType.name}: структура, оформлення, поради</h1>
-
-      <p className="text-gray-600 text-lg leading-relaxed mb-10">{content.intro}</p>
-
-      <div className="space-y-8 mb-12">
-        {content.sections.map((s, i) => (
-          <div key={i}>
-            <h2 className="text-xl font-bold mb-3">{s.title}</h2>
-            <p className="text-gray-600 leading-relaxed">{s.text}</p>
+    <>
+      <section className="hero-gradient text-white">
+        <div className="max-w-5xl mx-auto px-4 py-12 sm:py-16">
+          <nav className="text-sm text-teal-200/80" aria-label="Навігація"><Link href="/services" className="hover:text-white">Послуги</Link> / <span className="text-white">{workType.name}</span></nav>
+          <h1 className="mt-3 font-[family-name:var(--font-heading)] text-3xl sm:text-5xl font-extrabold tracking-tight">{workType.name} на замовлення</h1>
+          <p className="mt-4 text-lg text-gray-300 max-w-2xl">Опишіть завдання — експерти, які спеціалізуються на цьому, запропонують ціну. Оплата після приймання роботи.</p>
+          {facts && (
+            <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3">
+              {facts.price_from ? <div><dt className="text-[13px] text-gray-400">Ціни</dt><dd className="text-xl font-bold">від {facts.price_from.toLocaleString('uk-UA')} ₴</dd></div> : null}
+              <div><dt className="text-[13px] text-gray-400">Експертів</dt><dd className="text-xl font-bold">{facts.experts}</dd></div>
+            </dl>
+          )}
+          <div className="mt-8 max-w-2xl">
+            <QuickTask workType={workType.code} placeholder="Тема, обсяг і термін — наприклад: 25 сторінок, до 15 числа" />
+            <p className="mt-3 text-sm text-gray-400">Або <a href={TELEGRAM_BOT} target="_blank" rel="noopener noreferrer" className="text-teal-300 hover:underline">замовте через Telegram-бот</a></p>
           </div>
-        ))}
-      </div>
-
-      <div className="bg-gray-50 rounded-2xl p-8 mb-12">
-        <h2 className="text-xl font-bold mb-4">Потрібна допомога з {workType.name.toLowerCase().replace(/^замовити\s+/i, '')}?</h2>
-        <p className="text-gray-600 mb-6">Наші автори мають досвід виконання робіт цього типу. Напишіть у Telegram-бот — підберемо найкращого виконавця.</p>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <a href={TELEGRAM_BOT} target="_blank" rel="noopener noreferrer"
-            className="inline-block bg-teal-700 hover:bg-teal-800 text-white px-8 py-3 rounded-xl font-semibold transition-colors text-center">
-            Написати в Telegram
-          </a>
         </div>
-      </div>
+      </section>
 
-      <div>
-        <h2 className="text-xl font-bold mb-4">Чому обирають Шпаргалочку</h2>
-        <div className="grid sm:grid-cols-2 gap-4">
-          {[
-            { title: 'Прозорий вибір автора', desc: 'Порівнюйте рейтинги, відгуки та ціни — обирайте того, хто підходить' },
-            { title: 'Безкоштовні правки', desc: 'Доопрацювання протягом гарантійного терміну після здачі роботи' },
-            { title: 'Будь-які терміни', desc: 'Від термінових замовлень за 24 години до планових робіт за кілька тижнів' },
-            { title: 'Конфіденційність', desc: 'Ваші дані та деталі замовлення надійно захищені' },
-          ].map(b => (
-            <div key={b.title} className="p-5 rounded-xl border border-gray-100">
-              <h3 className="font-semibold mb-1">{b.title}</h3>
-              <p className="text-sm text-gray-600">{b.desc}</p>
+      <div className="max-w-5xl mx-auto px-4 py-14 grid gap-12 lg:grid-cols-[1fr_300px]">
+        <article className="min-w-0">
+          <h2 className="font-[family-name:var(--font-heading)] text-2xl font-extrabold text-gray-900">Що варто знати</h2>
+          <p className="mt-3 text-gray-600 text-lg leading-relaxed">{content.intro}</p>
+          <div className="mt-8 space-y-8">
+            {content.sections.map((sct, i) => (
+              <section key={i}>
+                <h3 className="text-xl font-bold text-gray-900 mb-2">{sct.title}</h3>
+                <p className="text-gray-600 leading-relaxed">{sct.text}</p>
+              </section>
+            ))}
+          </div>
+
+          {reviews && reviews.reviews.filter(isShowcaseReview).length > 0 && (
+            <section className="mt-12">
+              <h2 className="font-[family-name:var(--font-heading)] text-2xl font-extrabold text-gray-900">Відгуки замовників</h2>
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                {reviews.reviews.filter(isShowcaseReview).slice(0, 4).map(r => (
+                  <figure key={r.id} className="rounded-2xl ring-1 ring-gray-100 p-5">
+                    <p className="text-amber-500 text-sm font-semibold">★ {r.rating.toFixed(1)}</p>
+                    <blockquote className="mt-2 text-[15px] leading-6 text-gray-700 line-clamp-5">«{(r.text || '').trim()}»</blockquote>
+                    <figcaption className="mt-3 text-sm font-semibold text-gray-900">{publicName(r.customer_name)}</figcaption>
+                  </figure>
+                ))}
+              </div>
+              <Link href="/reviews" className="mt-4 inline-block text-teal-700 font-semibold hover:underline">Усі відгуки →</Link>
+            </section>
+          )}
+        </article>
+
+        <aside className="space-y-4 lg:sticky lg:top-24 self-start">
+          <div className="rounded-2xl bg-gray-50 p-6">
+            <h2 className="font-semibold text-gray-900">Безпечна угода</h2>
+            <ul className="mt-3 space-y-2.5 text-[14px] leading-5 text-gray-600">
+              <li>Оплата заморожується й переходить експерту лише після приймання роботи.</li>
+              <li>10 днів гарантії: правки в межах завдання безкоштовно.</li>
+              <li>Не підійде — перерахунок або повернення коштів на баланс.</li>
+              <li>Спілкування в чаті платформи, контакти не передаються.</li>
+            </ul>
+          </div>
+          {related.length > 0 && (
+            <div className="rounded-2xl ring-1 ring-gray-100 p-6">
+              <h2 className="font-semibold text-gray-900">Інші послуги</h2>
+              <ul className="mt-3 space-y-2 text-[14px]">
+                {related.map(t => <li key={t.slug}><Link href={`/services/${t.slug}`} className="text-teal-700 hover:underline">{t.name}</Link></li>)}
+              </ul>
             </div>
-          ))}
-        </div>
+          )}
+        </aside>
       </div>
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-    </div>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(crumbs) }} />
+    </>
   );
 }

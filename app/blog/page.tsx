@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getBlogPosts } from '@/lib/blog-data';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = { alternates: { canonical: '/blog' },
   title: 'Блог',
   description: 'Корисні статті для студентів: поради з написання курсових, дипломних робіт, оформлення за ДСТУ, підвищення унікальності.',
 };

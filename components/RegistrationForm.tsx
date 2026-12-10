@@ -60,7 +60,7 @@ export function RegistrationForm() {
     <div className="text-center py-12">
       <div className="text-5xl mb-4">🎉</div>
       <h2 className="text-3xl font-bold mb-4">Дякуємо!</h2>
-      <p className="text-gray-600 text-lg mb-6">Вашу анкету отримано. Ми зв&#39;яжемося з вами протягом 24 годин.</p>
+      <p className="text-gray-600 text-lg mb-6">Вашу анкету отримано. Ми напишемо вам у Telegram з наступними кроками — а поки погляньте, як влаштований бот.</p>
       <a href="https://t.me/Shpargalochka_bot" target="_blank" rel="noopener noreferrer"
         className="inline-block bg-teal-700 hover:bg-teal-800 text-white px-8 py-3 rounded-xl font-semibold transition-colors">
         Перейти в Telegram-бот

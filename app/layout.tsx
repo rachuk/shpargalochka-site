@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description: 'Платформа, де студенти обирають автора для курсових, дипломних та інших робіт за рейтингом, відгуками та ціною.',
   metadataBase: new URL('https://shpargalochka.org.ua'),
   openGraph: { type: 'website', locale: 'uk_UA', siteName: 'Шпаргалочка' },
-  icons: { icon: '/favicon.svg' },
+  icons: { icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }, { url: '/icon-192.png', sizes: '192x192', type: 'image/png' }], apple: '/apple-touch-icon.png' },
 };
 
 const ORG_JSONLD = {
@@ -20,7 +20,7 @@ const ORG_JSONLD = {
   '@type': 'Organization',
   name: 'Шпаргалочка',
   url: 'https://shpargalochka.org.ua',
-  logo: 'https://shpargalochka.org.ua/favicon.svg',
+  logo: 'https://shpargalochka.org.ua/icon-512.png',
   description: 'Платформа, де студенти обирають автора за рейтингом, відгуками та ціною для виконання курсових, дипломних, рефератів та інших навчальних робіт.',
   contactPoint: { '@type': 'ContactPoint', contactType: 'customer service', url: 'https://t.me/Shpargalochka_bot' },
 };

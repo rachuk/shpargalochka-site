@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-export const metadata: Metadata = { title: 'Про нас', description: 'Шпаргалочка — платформа, де студенти обирають автора за рейтингом, відгуками та ціною. Прозоро, надійно, зручно.' };
+export const metadata: Metadata = { alternates: { canonical: '/about' }, title: 'Про нас', description: 'Шпаргалочка — платформа, де студенти обирають автора за рейтингом, відгуками та ціною. Прозоро, надійно, зручно.' };
 
 export default function AboutPage() {
   return (

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { title: 'Умови використання', description: 'Умови використання сервісу Шпаргалочка. Правила для замовників та авторів.' };
+export const metadata: Metadata = { alternates: { canonical: '/terms' }, title: 'Умови використання', description: 'Умови використання сервісу Шпаргалочка. Правила для замовників та авторів.' };
 
 export default function TermsPage() {
   return (

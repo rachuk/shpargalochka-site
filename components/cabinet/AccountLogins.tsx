@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { getLoginConfig, linkEmail, linkGoogle, linkTelegram, requestEmailCode, type LoginConfig, type TelegramLoginData } from '@/lib/auth';
+import { adoptIntoTelegram, getLoginConfig, linkEmail, linkGoogle, linkTelegram, requestEmailCode, type LoginConfig, type TelegramLoginData } from '@/lib/auth';
 import { useAuth } from '@/providers/AuthProvider';
 import { GoogleButton, TelegramButton } from '@/components/auth/LoginButtons';
 
@@ -33,9 +33,19 @@ export default function AccountLogins() {
   const done = useCallback(async (text: string) => { await refreshUser(); setNotice(text); setError(''); }, [refreshUser]);
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'Не вдалося');
 
+  const [adopt, setAdopt] = useState<TelegramLoginData | null>(null);
   const onTelegram = useCallback((data: TelegramLoginData) => {
-    linkTelegram(data).then(() => done('Telegram прив’язано. Тепер можна входити й через бота.')).catch(fail);
+    linkTelegram(data).then(() => done('Telegram прив’язано. Тепер можна входити й через бота.')).catch((e: Error & { data?: { can_adopt?: boolean } }) => {
+      if (e.data?.can_adopt) { setAdopt(data); setError(''); } else fail(e);
+    });
   }, [done]);
+  async function moveToTelegram() {
+    if (!adopt) return;
+    try {
+      await adoptIntoTelegram(adopt);
+      window.location.reload();
+    } catch (e) { fail(e); }
+  }
   const onGoogle = useCallback((credential: string) => {
     linkGoogle(credential).then(() => done('Google прив’язано.')).catch(fail);
   }, [done]);
@@ -61,7 +71,16 @@ export default function AccountLogins() {
       {(error || notice) && <p role={error ? 'alert' : 'status'} className={`mt-4 rounded-xl px-4 py-3 text-sm ${error ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800'}`}>{error || notice}</p>}
       <div className="mt-2 divide-y divide-[var(--dash-border)]">
         <Row title="Telegram" status={user.telegram_linked ? (user.login ? `@${user.login}` : 'Прив’язано') : null}>
-          {!user.telegram_linked && <TelegramButton onAuth={onTelegram} size="medium" />}
+          {!user.telegram_linked && !adopt && <TelegramButton onAuth={onTelegram} size="medium" botId={config?.telegram_bot_id} />}
+          {adopt && (
+            <div className="rounded-xl bg-[var(--dash-accent-bg)] p-3 text-sm text-[var(--dash-text)]">
+              <p>Цей Telegram уже має акаунт у боті. Перейти в нього й перенести туди вхід з цього акаунта?</p>
+              <div className="mt-2 flex gap-2">
+                <button type="button" onClick={moveToTelegram} className="cab-btn cab-btn-primary !h-9">Перейти й перенести</button>
+                <button type="button" onClick={() => setAdopt(null)} className="cab-btn cab-btn-soft !h-9">Скасувати</button>
+              </div>
+            </div>
+          )}
         </Row>
         {config?.google_client_id && (
           <Row title="Google" status={user.google_linked ? 'Прив’язано' : null}>

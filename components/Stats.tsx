@@ -1,9 +1,13 @@
-export function Stats() {
+import type { StatsData } from '@/lib/api';
+
+/** Real platform numbers (the same source as the home page); none are shown without data. */
+export function Stats({ stats: data }: { stats: StatsData | null }) {
+  if (!data) return null;
   const stats = [
-    { value: '3 000+', label: 'Виконаних замовлень' },
-    { value: '400+', label: 'Активних авторів' },
-    { value: '4.7', label: 'Середній рейтинг' },
-    { value: '55', label: 'Типів робіт' },
+    { value: data.completed_orders.toLocaleString('uk-UA'), label: 'Виконаних замовлень' },
+    { value: String(data.total_executors), label: 'Авторів на платформі' },
+    { value: data.average_rating.toFixed(1), label: 'Середня оцінка робіт' },
+    { value: '55+', label: 'Типів робіт' },
   ];
   return (
     <section className="py-16 bg-teal-900 text-white">

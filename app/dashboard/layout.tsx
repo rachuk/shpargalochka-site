@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { LogoMark } from '@/components/brand/Logo';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
@@ -174,8 +175,8 @@ function DashboardShell({ children }: { children: ReactNode }) {
         <div className="max-w-7xl mx-auto flex items-center h-14 px-4 md:px-6 gap-2">
           {/* Logo */}
           <Link href="/dashboard" className="flex items-center gap-2 text-[var(--dash-text)] no-underline shrink-0 mr-2">
-            <div className="w-8 h-8 rounded-lg bg-[var(--dash-accent)] flex items-center justify-center text-white font-bold text-sm">Ш</div>
-            <span className="font-bold text-base tracking-tight hidden sm:inline">Шпаргалочка</span>
+            <LogoMark size={32} />
+            <span className="font-[family-name:var(--font-heading)] font-extrabold text-[17px] tracking-[-0.02em] hidden sm:inline">Шпаргалочка</span>
           </Link>
 
           {/* Desktop nav */}

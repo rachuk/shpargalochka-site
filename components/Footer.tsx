@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Logo } from './brand/Logo';
 import { usePathname } from 'next/navigation';
 
 const SERVICES = [
@@ -24,9 +25,8 @@ export function Footer() {
     <footer className="bg-gray-900 text-gray-300">
       <div className="max-w-6xl mx-auto px-4 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
         <div>
-          <Link href="/" className="flex items-center gap-2 text-xl font-bold text-white">
-            <span className="w-7 h-7 bg-teal-600 rounded-lg flex items-center justify-center text-white text-xs font-bold">Ш</span>
-            Шпаргалочка
+          <Link href="/" className="flex items-center" aria-label="Шпаргалочка — на головну">
+            <Logo size={32} tone="light" />
           </Link>
           <p className="mt-4 text-sm leading-relaxed text-gray-400">
             Професійна допомога студентам з курсовими, дипломними та іншими навчальними роботами. Якість, терміни, конфіденційність.

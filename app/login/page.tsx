@@ -3,11 +3,12 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { Logo } from '@/components/brand/Logo';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
-import { getLoginConfig, loginWithEmailCode, loginWithGoogle, requestEmailCode, type LoginConfig, type TelegramLoginData } from '@/lib/auth';
+import { adoptIntoTelegram, clearTokens, getLoginConfig, loginWithEmailCode, loginWithGoogle, requestEmailCode, type LoginConfig, type SessionUser, type TelegramLoginData } from '@/lib/auth';
 import { GoogleButton, TelegramButton } from '@/components/auth/LoginButtons';
 
-function EmailLogin({ onDone }: { onDone: () => Promise<void> }) {
+function EmailLogin({ onDone }: { onDone: (u: SessionUser) => Promise<void> }) {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
@@ -33,8 +34,7 @@ function EmailLogin({ onDone }: { onDone: () => Promise<void> }) {
     setBusy(true);
     setError('');
     try {
-      await loginWithEmailCode(email.trim(), code.trim());
-      await onDone();
+      await onDone(await loginWithEmailCode(email.trim(), code.trim()));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Невірний код');
       setBusy(false);
@@ -72,8 +72,12 @@ function LoginForm() {
   const [error, setError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
   const [config, setConfig] = useState<LoginConfig | null>(null);
+  // Signed in with Google/email into an empty account without Telegram: maybe a bot user.
+  const [askTelegram, setAskTelegram] = useState(false);
 
-  const next = searchParams.get('next') || '/dashboard';
+  // Only paths on this site: "?next=https://…" or "//host" must not send people elsewhere.
+  const rawNext = searchParams.get('next') || '';
+  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\') ? rawNext : '/dashboard';
 
   useEffect(() => {
     if (!isLoading && user) router.replace(next);
@@ -94,8 +98,18 @@ function LoginForm() {
   }, [router, next]);
 
   const onTelegram = useCallback((data: TelegramLoginData) => run(() => login(data)), [run, login]);
-  const onGoogle = useCallback((credential: string) => run(async () => { await loginWithGoogle(credential); await finishLogin(); }), [run, finishLogin]);
-  const afterEmail = useCallback(async () => { await finishLogin(); router.replace(next); }, [finishLogin, router, next]);
+  const afterSignIn = useCallback(async (u: SessionUser) => {
+    if (!u.telegram_linked && u.empty) { setAskTelegram(true); setLoggingIn(false); return; }
+    await finishLogin();
+    router.replace(next);
+  }, [finishLogin, router, next]);
+  const onGoogle = useCallback((credential: string) => {
+    setError('');
+    setLoggingIn(true);
+    loginWithGoogle(credential).then(afterSignIn).catch((e: unknown) => { setError(e instanceof Error ? e.message : 'Помилка авторизації'); setLoggingIn(false); });
+  }, [afterSignIn]);
+  const onAdopt = useCallback((data: TelegramLoginData) => run(async () => { await adoptIntoTelegram(data); await finishLogin(); }), [run, finishLogin]);
+  const asNewUser = useCallback(() => run(async () => { setAskTelegram(false); await finishLogin(); }), [run, finishLogin]);
 
   if (isLoading) {
     return (
@@ -115,11 +129,8 @@ function LoginForm() {
         </div>
 
         <div className="relative">
-          <Link href="/" className="flex items-center gap-3 text-white no-underline mb-16">
-            <div className="w-10 h-10 rounded-xl bg-[var(--dash-accent)] flex items-center justify-center text-white font-bold text-lg">
-              Ш
-            </div>
-            <span className="font-bold text-xl tracking-tight">Шпаргалочка</span>
+          <Link href="/" className="flex items-center no-underline mb-16" aria-label="Шпаргалочка — на головну">
+            <Logo size={40} tone="light" />
           </Link>
 
           <h1 className="text-3xl font-bold leading-tight mb-4">
@@ -170,12 +181,9 @@ function LoginForm() {
       {/* Right — Login form */}
       <div className="flex-1 flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-md">
-          <div className="lg:hidden flex items-center justify-center gap-3 mb-10">
-            <div className="w-10 h-10 rounded-xl bg-[var(--dash-accent)] flex items-center justify-center text-white font-bold text-lg">
-              Ш
-            </div>
-            <span className="font-bold text-xl text-[var(--dash-text)] tracking-tight">Шпаргалочка</span>
-          </div>
+          <Link href="/" className="lg:hidden flex items-center justify-center mb-10" aria-label="Шпаргалочка — на головну">
+            <Logo size={40} />
+          </Link>
 
           <div className="dash-card p-8 text-center">
             <div className="w-16 h-16 rounded-2xl bg-[var(--dash-accent-bg)] flex items-center justify-center mx-auto mb-6">
@@ -191,21 +199,33 @@ function LoginForm() {
               <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">{error}</div>
             )}
 
-            {loggingIn ? (
+            {askTelegram && !loggingIn ? (
+              <div className="text-left space-y-4">
+                <div className="rounded-2xl bg-[var(--dash-accent-bg)] p-4">
+                  <p className="font-semibold text-[var(--dash-text)]">Уже користуєтеся ботом Шпаргалочки?</p>
+                  <p className="mt-1 text-sm leading-5 text-[var(--dash-text)]">
+                    Підтвердіть Telegram — і ми прив’яжемо цей спосіб входу до вашого акаунта з замовленнями й балансом. Наступного разу зможете входити будь-як.
+                  </p>
+                </div>
+                <TelegramButton onAuth={onAdopt} botId={config?.telegram_bot_id} />
+                <button type="button" onClick={asNewUser} className="cab-btn cab-btn-soft w-full">Ні, я тут уперше</button>
+                <button type="button" onClick={() => { clearTokens(); setAskTelegram(false); }} className="w-full text-[13px] text-[var(--dash-text-muted)] hover:underline">Увійти інакше</button>
+              </div>
+            ) : loggingIn ? (
               <div className="flex items-center justify-center gap-3 py-6">
                 <div className="w-5 h-5 border-2 border-[var(--dash-accent)] border-t-transparent rounded-full animate-spin" />
                 <span className="text-[var(--dash-text-muted)] text-sm">Входимо...</span>
               </div>
             ) : (
               <div className="space-y-3">
-                <TelegramButton onAuth={onTelegram} />
+                <TelegramButton onAuth={onTelegram} botId={config?.telegram_bot_id} />
                 {config?.google_client_id && <GoogleButton clientId={config.google_client_id} onCredential={onGoogle} />}
                 {config?.email && (
                   <>
                     <div className="flex items-center gap-3 py-2 text-[12px] text-[var(--dash-text-muted)]" aria-hidden="true">
                       <span className="h-px flex-1 bg-[var(--dash-border)]" />або поштою<span className="h-px flex-1 bg-[var(--dash-border)]" />
                     </div>
-                    <EmailLogin onDone={afterEmail} />
+                    <EmailLogin onDone={afterSignIn} />
                   </>
                 )}
               </div>
