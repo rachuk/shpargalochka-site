@@ -26,19 +26,29 @@ interface AvatarProps {
   stats?: ExpertStats | null;
   /** Show the rating / "Новачок" pill under the avatar. */
   withPill?: boolean;
+  /** Profile photo URL; defaults to the one in stats. Initials when there is none. */
+  photo?: string | null;
 }
 
-export function ExpertAvatar({ name, size = 64, stats, withPill = true }: AvatarProps) {
+export function ExpertAvatar({ name, size = 64, stats, withPill = true, photo }: AvatarProps) {
   const rating = stats?.rating;
+  const src = photo ?? stats?.avatar ?? null;
+  const [broken, setBroken] = useState(false);
   return (
     <div className="relative shrink-0" style={{ width: size, height: size + (withPill ? 8 : 0) }}>
-      <div
-        className="rounded-full flex items-center justify-center text-white font-semibold select-none"
-        style={{ width: size, height: size, background: hueFor(name), fontSize: size * 0.34 }}
-        aria-hidden="true"
-      >
-        {initials(name)}
-      </div>
+      {src && !broken ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" width={size} height={size} loading="lazy" onError={() => setBroken(true)}
+          className="rounded-full object-cover bg-slate-100" style={{ width: size, height: size }} />
+      ) : (
+        <div
+          className="rounded-full flex items-center justify-center text-white font-semibold select-none"
+          style={{ width: size, height: size, background: hueFor(name), fontSize: size * 0.34 }}
+          aria-hidden="true"
+        >
+          {initials(name)}
+        </div>
+      )}
       {stats?.is_online && (
         <span
           className="absolute rounded-full ring-2 ring-white"

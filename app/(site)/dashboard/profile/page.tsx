@@ -68,8 +68,8 @@ export default function ProfilePage() {
     <div className="space-y-6 max-w-4xl">
       <h1 className="font-[family-name:var(--font-heading)] text-[32px] leading-10 font-bold text-[var(--dash-text)]">Профіль</h1>
 
-      <section className="cab-card p-6 sm:p-7 flex items-center gap-5">
-        <ExpertAvatar name={user.name || user.login || 'Я'} size={72} withPill={false} />
+      <section className="cab-card p-6 sm:p-7 flex flex-wrap items-center gap-5">
+        <PhotoPicker name={user.name || user.login || 'Я'} photo={user.avatar} onChanged={refreshUser} hint={asExpert} />
         <div className="min-w-0">
           <p className="font-semibold text-xl text-[var(--dash-text)] truncate">{user.name || 'Без імені'}</p>
           <p className="text-[14px] text-[var(--dash-text-muted)]">
@@ -156,6 +156,49 @@ export default function ProfilePage() {
           <ExpertProfile executorId={user.id} name={user.name || 'Експерт'} />
         </SideDrawer>
       )}
+    </div>
+  );
+}
+
+/** The profile photo with «Змінити фото» / «Прибрати»; the server crops it to a square. */
+function PhotoPicker({ name, photo, onChanged, hint }: { name: string; photo: string | null; onChanged: () => Promise<unknown> | void; hint: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function upload(file: File) {
+    setError('');
+    if (file.size > 8 * 1024 * 1024) { setError('Фото завелике: до 8 МБ'); return; }
+    setBusy(true);
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      await fetchAuth('/clients/avatar/', { method: 'POST', body });
+      await onChanged();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Не вдалося завантажити фото');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    try { await fetchAuth('/clients/avatar/', { method: 'DELETE' }); await onChanged(); } catch { setError('Не вдалося прибрати фото'); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="flex items-center gap-4">
+      <div className={busy ? 'opacity-50' : ''}><ExpertAvatar name={name} size={72} withPill={false} photo={photo} /></div>
+      <div className="flex flex-col items-start gap-1">
+        <label className="cab-btn cab-btn-soft !h-9 cursor-pointer">
+          {busy ? 'Завантажуємо…' : photo ? 'Змінити фото' : 'Додати фото'}
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy}
+            onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) upload(f); }} />
+        </label>
+        {photo && !busy && <button type="button" onClick={remove} className="text-[13px] text-[var(--dash-text-muted)] hover:text-red-600 underline underline-offset-2">Прибрати</button>}
+        {hint && !photo && <span className="text-[12px] text-[var(--dash-text-muted)] max-w-[220px]">Експертів з фото обирають частіше</span>}
+        {error && <span role="alert" className="text-[13px] text-red-600">{error}</span>}
+      </div>
     </div>
   );
 }

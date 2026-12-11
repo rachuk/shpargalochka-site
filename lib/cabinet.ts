@@ -29,6 +29,8 @@ export interface ExpertStats {
   member_since: string | null;
   /** Only «experienced» and «pro» are shown to customers. */
   level?: 'experienced' | 'pro' | null;
+  /** Profile photo URL (/media/avatars/…). */
+  avatar?: string | null;
 }
 
 export interface OfferChat {
