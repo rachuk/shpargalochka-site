@@ -40,7 +40,7 @@ export default function ExecutorHome() {
 
   const state = (t: ExecTask) => t.raw_status ?? t.status;
   const confirming = (work ?? []).filter(t => state(t) === 'confirming');
-  const requests = (work ?? []).filter(t => (t.requests?.refund && !t.requests.refund.mine) || (t.requests?.rework && !t.requests.rework.mine));
+  const requests = (work ?? []).filter(t => (t.requests?.refund && !t.requests.refund.mine) || (t.requests?.rework && !t.requests.rework.mine && !t.requests.rework.awaiting_payment));
   const inWork = (work ?? []).filter(t => state(t) === 'in_work');
   const onCheck = (work ?? []).filter(t => state(t) === 'guarantee');
   const expected = [...inWork, ...onCheck, ...confirming].reduce((s, t) => s + (t.executor_earning ?? 0), 0);

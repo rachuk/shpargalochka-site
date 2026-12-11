@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
+import { track } from '@/lib/analytics';
 import { CRITERIA_LABELS, shortName, uah, type Criterion, type ExpertProfileData } from '@/lib/cabinet';
 import { ExpertAvatar, StarIcon, VerifiedBadge } from './ExpertBits';
 import OrderChat from './OrderChat';
@@ -19,7 +20,7 @@ export interface WorkTask {
   client_id: number | null;
   requests?: {
     refund?: { percent_customer: number; percent_executor: number; initiator: string | null; mine: boolean };
-    rework?: { initiator: string; mine: boolean; customer_price: number; executor_price: number };
+    rework?: { initiator: string; mine: boolean; customer_price: number; executor_price: number; awaiting_payment?: boolean; pay_amount?: number };
   };
   review?: { grades: Partial<Record<string, number>>; text: string | null } | null;
 }
@@ -183,9 +184,15 @@ export default function OrderWorkspace({ task, myId, onChanged }: Props) {
           <div className="cab-card p-5 border-2 !border-amber-300">
             <p className="font-semibold text-[var(--dash-text)]">Доопрацювання за {uah(req.rework.customer_price)}</p>
             <p className="mt-1 text-[14px] leading-[20px] text-[var(--dash-text-muted)]">
-              {req.rework.mine ? 'Ви запропонували доопрацювання. Чекаємо відповіді експерта; після згоди потрібно буде оплатити.' : 'Експерт пропонує доопрацювання. Сума вказана з комісією сервісу.'}
+              {req.rework.awaiting_payment
+                ? 'Доопрацювання погоджено. Решту, якої не вистачає на балансі, сплатіть карткою: після оплати експерт продовжить роботу.'
+                : req.rework.mine ? 'Ви запропонували доопрацювання. Чекаємо відповіді експерта; після згоди потрібно буде оплатити.' : 'Експерт пропонує доопрацювання. Сума вказана з комісією сервісу.'}
             </p>
-            {!req.rework.mine && (
+            {req.rework.awaiting_payment ? (
+              <button type="button" disabled={busy} onClick={() => { track('begin_checkout', { value: req.rework?.pay_amount, currency: 'UAH', item_category: 'rework' }); run('rework_pay', undefined, 'Переходимо до оплати…'); }} className="cab-btn cab-btn-primary w-full mt-4">
+                Оплатити карткою{req.rework.pay_amount ? ` ${uah(req.rework.pay_amount)}` : ''}
+              </button>
+            ) : !req.rework.mine && (
               <div className="mt-4 flex gap-3">
                 <button type="button" disabled={busy} onClick={() => run('rework_response', { accept: true }, 'Доопрацювання прийнято.')} className="cab-btn cab-btn-primary flex-1">Прийняти</button>
                 <button type="button" disabled={busy} onClick={() => run('rework_response', { accept: false }, 'Ви відхилили доопрацювання.')} className="cab-btn cab-btn-soft flex-1">Відхилити</button>

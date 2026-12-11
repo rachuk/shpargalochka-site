@@ -153,11 +153,13 @@ export default function ExecutorWorkspace({ task, myId, onChanged }: Props) {
           <div className="cab-card p-5 border-2 !border-amber-300">
             <p className="font-semibold text-[var(--dash-text)]">Доопрацювання: вам {uah(req.rework.executor_price)}</p>
             <p className="mt-1 text-[14px] leading-[20px] text-[var(--dash-text-muted)]">
-              {req.rework.mine
+              {req.rework.awaiting_payment
+                ? 'Доопрацювання погоджено. Чекаємо, поки замовник оплатить доплату: щойно вона надійде, ця картка зникне, а сума додасться до вашої оплати.'
+                : req.rework.mine
                 ? `Ви запропонували доопрацювання. Замовник заплатить ${uah(req.rework.customer_price)} з комісією сервісу; чекаємо відповіді.`
                 : 'Замовник просить доопрацювати роботу за доплату. Якщо погодитеся, доплата одразу заморозиться на платформі.'}
             </p>
-            {!req.rework.mine && (
+            {!req.rework.mine && !req.rework.awaiting_payment && (
               <div className="mt-4 flex gap-3">
                 <button type="button" disabled={busy} onClick={() => run('rework_response', { accept: true }, 'Доопрацювання прийнято.')} className="cab-btn cab-btn-primary flex-1">Прийняти</button>
                 <button type="button" disabled={busy} onClick={() => run('rework_response', { accept: false }, 'Ви відхилили доопрацювання.')} className="cab-btn cab-btn-soft flex-1">Відхилити</button>

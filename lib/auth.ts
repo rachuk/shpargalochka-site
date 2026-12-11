@@ -1,3 +1,4 @@
+import { track } from '@/lib/analytics';
 const MINIAPP_API = '/miniapp/api/v1';
 
 const TOKEN_KEY = 'shpargalochka_access';
@@ -81,12 +82,14 @@ export const requestEmailCode = (email: string, link = false) => publicPost('/au
 export async function loginWithEmailCode(email: string, code: string): Promise<SessionUser> {
   const s = await publicPost<Session>('/auth/email/verify/', { email, code });
   setTokens(s.access, s.refresh);
+  track(s.created ? 'sign_up' : 'login', { method: 'email' });
   return s.user;
 }
 
 export async function loginWithGoogle(credential: string): Promise<SessionUser> {
   const s = await publicPost<Session>('/auth/google/', { credential });
   setTokens(s.access, s.refresh);
+  track(s.created ? 'sign_up' : 'login', { method: 'google' });
   return s.user;
 }
 
@@ -112,6 +115,7 @@ export async function loginWithTelegram(data: TelegramLoginData): Promise<UserIn
   }
   const json = await res.json();
   setTokens(json.access, json.refresh);
+  track('login', { method: 'telegram' });
   return json.user;
 }
 

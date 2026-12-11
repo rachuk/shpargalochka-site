@@ -161,7 +161,7 @@ export interface MyOffer {
 
 export interface OrderRequests {
   refund?: { percent_customer: number; percent_executor: number; initiator: string | null; mine: boolean };
-  rework?: { initiator: string; mine: boolean; customer_price: number; executor_price: number };
+  rework?: { initiator: string; mine: boolean; customer_price: number; executor_price: number; awaiting_payment?: boolean; pay_amount?: number };
 }
 
 /** A task attachment as the API returns it (FileSerializer). */

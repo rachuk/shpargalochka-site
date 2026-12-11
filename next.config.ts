@@ -7,6 +7,8 @@ const basePath = process.env.NEXT_BASE_PATH || '';
 const nextConfig: NextConfig = {
   basePath,
   env: { NEXT_PUBLIC_BASE_PATH: basePath },
+  // Two root layouts (Ukrainian at /, Russian at /ru) need a global 404 page.
+  experimental: { globalNotFound: true },
 };
 
 export default nextConfig;

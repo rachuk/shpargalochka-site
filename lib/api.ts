@@ -43,6 +43,21 @@ export const getCountries = () =>
 
 export const getStats = () => fetchApi<StatsData>('/stats/', 60);
 
+export interface ServiceFacts {
+  work_type: { code: string; slug: string; name: string; name_ru: string };
+  subject: { slug: string; name: string; name_ru: string } | null;
+  prices: { from: number; median: number; p75: number; sample: number; source: 'offers' | 'completed' } | null;
+  completed: number;
+  experts_total: number;
+  experts: { id: number; name: string; slug: string; average_rating: number; total_reviews: number; total_tasks: number; done_of_type: number; subjects: { name: string; slug: string | null }[] }[];
+  recent: { subject: string | null; subject_ru: string | null; price: number | null; month: string | null }[];
+  updated: string;
+}
+
+/** Prices, experts and recent orders for a service page (a work type, optionally × subject). */
+export const getServiceFacts = (workType: string, subject?: string) =>
+  fetchApi<ServiceFacts>(`/service-facts/?work_type=${encodeURIComponent(workType)}${subject ? `&subject=${encodeURIComponent(subject)}` : ''}`, 1800);
+
 // Client-side only (called from RegistrationForm)
 const CLIENT_API = '/api/v1/public';
 
@@ -100,7 +115,7 @@ export interface PublicExpert {
   id: number; name: string; slug: string; bio: string | null; average_rating: number; total_reviews: number;
   total_tasks: number; recommend_rate: number; subjects: { id: number; name: string; slug: string }[];
 }
-export interface PopularService { code: string; name: string; slug: string; orders: number; experts: number; price_from: number | null }
+export interface PopularService { code: string; name: string; name_ru?: string; slug: string; orders: number; experts: number; price_from: number | null }
 
 export const getReviews = (opts: { limit?: number; page?: number; withText?: boolean; quality?: boolean; workType?: string } = {}) => {
   const q = new URLSearchParams({ limit: String(opts.limit ?? 6), page: String(opts.page ?? 1) });
@@ -117,6 +132,25 @@ export const getTopExperts = (limit = 6) =>
   fetchApi<{ executors: PublicExpert[] }>(`/executors/?limit=${limit}&sort=rating`, 600).then(d => d.executors.map(cleanExpert));
 
 /** One page of the public expert list (the API caps a page at 20). */
+export interface ExpertProfile extends PublicExpert {
+  criteria_averages: Record<string, number> | null;
+  subjects_full: { id: number | null; name: string; slug: string | null }[];
+  latest_activity: string | null; first_task_date: string | null;
+}
+export interface ExpertReview { id: number; text: string | null; date: string; customer_name: string; rating: number; recommend: boolean }
+
+/** One expert by the numeric id at the end of the profile slug ("olga-138"). */
+export const getExpert = (id: number) => fetchApi<ExpertProfile>(`/executors/${id}/`, 1800).then(cleanExpert) as Promise<ExpertProfile>;
+export const getExpertReviews = (id: number, limit = 30) =>
+  fetchApi<{ reviews: ExpertReview[]; total: number }>(`/executors/${id}/reviews/?limit=${limit}`, 1800);
+/** Experts with at least five finished orders: the ones that get a public profile page. */
+export async function getAllExperts(): Promise<PublicExpert[]> {
+  const first = await fetchApi<{ executors: PublicExpert[]; pages: number }>(`/executors/?limit=100&page=1&sort=rating`, 1800);
+  const rest = await Promise.all(Array.from({ length: Math.max(0, first.pages - 1) }, (_, i) =>
+    fetchApi<{ executors: PublicExpert[] }>(`/executors/?limit=100&page=${i + 2}&sort=rating`, 1800).then(d => d.executors).catch(() => [])));
+  return [...first.executors, ...rest.flat()].map(cleanExpert);
+}
+
 export const getExpertsPage = (page: number) =>
   fetchApi<{ executors: PublicExpert[]; total: number; pages: number }>(`/executors/?limit=20&page=${page}&sort=rating`, 600)
     .then(d => ({ ...d, executors: d.executors.map(cleanExpert) }));

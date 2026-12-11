@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { fetchAuth } from '@/lib/auth';
+import { track } from '@/lib/analytics';
 import { fileName, fmtDateTime, plural, timeAgo, timeLeft, uah, type ExecTask } from '@/lib/cabinet';
 import ExecutorWorkspace from './ExecutorWorkspace';
 import { ClipIcon } from './Icons';
@@ -181,6 +182,7 @@ function OfferForm({ task, onChanged }: { task: ExecTask; onChanged: (t: ExecTas
     setError('');
     try {
       await fetchAuth('/feedbacks/', { method: 'POST', body: JSON.stringify({ task: task.id, price_one: negotiable ? 0 : price, question: text.trim() }) });
+      track('offer_sent', { negotiable });
       const fresh = await fetchAuth<ExecTask>(`/tasks/${task.id}/`);
       if (fresh) onChanged(fresh);
     } catch (err: unknown) {
