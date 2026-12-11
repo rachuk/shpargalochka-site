@@ -32,7 +32,7 @@ export default function OrdersPage() {
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    fetchAuth<TaskSummary[]>('/tasks/my_tasks/')
+    fetchAuth<TaskSummary[]>('/tasks/my_tasks/?lite=1')
       .then(d => setTasks(Array.isArray(d) ? d : []))
       .catch(e => { setError(e.message); setTasks([]); });
   }, []);
