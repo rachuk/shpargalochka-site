@@ -64,7 +64,7 @@ export default function NotifyWords() {
   }
 
   return (
-    <section className="cab-card p-6 sm:p-7 space-y-5" aria-labelledby="notify-h">
+    <section id="keywords" className="cab-card p-6 sm:p-7 space-y-5 scroll-mt-24" aria-labelledby="notify-h">
       <div>
         <h2 id="notify-h" className="font-semibold text-lg text-[var(--dash-text)]">Мої предмети</h2>
         <p className="mt-1 text-[14px] leading-[20px] text-[var(--dash-text-muted)] max-w-2xl">
