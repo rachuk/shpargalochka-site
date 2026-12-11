@@ -195,7 +195,7 @@ export interface ExecTask {
   executor_earning?: number | null;
   my_offer?: MyOffer | null;
   /** On a single order, for an executor: the customer's track record. */
-  customer_stats?: { orders_done: number; worked_with_me: boolean } | null;
+  customer_stats?: { orders_done: number; worked_with_me: boolean; invited_me?: boolean } | null;
 }
 
 /** An own offer in "Мої відгуки". */

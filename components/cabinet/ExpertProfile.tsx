@@ -7,6 +7,7 @@ import {
   type Criterion, type ExpertProfileData, type ExpertStats, type Offer,
 } from '@/lib/cabinet';
 import { ExpertAvatar, StarIcon, VerifiedBadge } from './ExpertBits';
+import { RelationPanel } from './ExpertActions';
 
 interface ExpertProfileProps {
   executorId: number;
@@ -20,6 +21,10 @@ interface ExpertProfileProps {
   onChat?: () => void;
   /** Extra call to action, e.g. "create an order" in the experts catalogue. */
   action?: ReactNode;
+  /** The viewer is a customer: show favourite, invite, note and «не показувати». */
+  customerTools?: boolean;
+  /** Called after the customer hides the expert. */
+  onHidden?: () => void;
 }
 
 /** Profile drawer content for an offer: price and the choose/chat buttons come from it. */
@@ -59,7 +64,7 @@ function Stars({ value }: { value: number }) {
   );
 }
 
-export default function ExpertProfile({ executorId, name, initialStats, price, canChoose, onChoose, onChat, action }: ExpertProfileProps) {
+export default function ExpertProfile({ executorId, name, initialStats, price, canChoose, onChoose, onChat, action, customerTools, onHidden }: ExpertProfileProps) {
   const [profile, setProfile] = useState<ExpertProfileData | null>(null);
   const [error, setError] = useState('');
 
@@ -106,6 +111,8 @@ export default function ExpertProfile({ executorId, name, initialStats, price, c
       </header>
 
       {error && <p className="mx-6 sm:mx-10 mb-4 rounded-xl bg-red-50 text-red-700 text-sm p-3">{error}</p>}
+
+      {customerTools && <RelationPanel expertId={executorId} name={name} onHidden={onHidden} />}
 
       {s && (
         <section className="mx-6 sm:mx-10 rounded-[var(--cab-card-radius)] border border-[var(--dash-border)] p-5 sm:p-6 flex flex-col lg:flex-row gap-6 lg:items-center">

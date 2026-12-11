@@ -28,12 +28,14 @@ export default function ExecutorHome() {
   const [me, setMe] = useState<ExpertProfileData | null>(null);
   const [level, setLevel] = useState<LevelInfo | null>(null);
   const [preview, setPreview] = useState(false);
+  const [invites, setInvites] = useState<{ task_id: number; subject: string }[]>([]);
   const closePreview = useCallback(() => setPreview(false), []);
 
   useEffect(() => {
     fetchAuth<ExecTask[]>('/tasks/executor_tasks/').then(d => setWork(d ?? [])).catch(() => setWork([]));
     fetchAuth<MyBid[]>('/feedbacks/my/').then(d => setBids(d ?? [])).catch(() => setBids([]));
     fetchAuth<ExecTask[]>('/tasks/available_tasks/').then(d => setFresh(d ?? [])).catch(() => setFresh([]));
+    fetchAuth<{ items: { task_id: number; subject: string }[] }>('/executor/invitations/').then(d => setInvites(Array.isArray(d?.items) ? d.items : [])).catch(() => {});
     // Only a well-formed answer: the home page must not depend on this block.
     fetchAuth<LevelInfo>('/executor/progress/').then(d => { if (Array.isArray(d?.levels) && d?.limits && d?.stats) setLevel(d); }).catch(() => {});
   }, []);
@@ -61,6 +63,11 @@ export default function ExecutorHome() {
     attention.push({ id: t.id, href: `/dashboard/orders/${t.id}`, sub: t.subject, ...item });
   };
   confirming.forEach(t => add(t, { title: 'Замовник оплатив — підтвердьте старт', tone: 'accent', icon: <PlayIcon /> }));
+  invites.forEach(i => {
+    if (seen.has(i.task_id)) return;
+    seen.add(i.task_id);
+    attention.push({ id: i.task_id, href: `/dashboard/orders/${i.task_id}`, sub: i.subject, title: 'Замовник запрошує вас відгукнутися', tone: 'accent', icon: <MailIcon /> });
+  });
   requests.forEach(t => add(t, t.requests?.refund && !t.requests.refund.mine
     ? { title: `Замовник просить повернути йому ${t.requests.refund.percent_customer}%`, tone: 'warn', icon: <SplitIcon /> }
     : { title: 'Замовник пропонує доопрацювання за доплату', tone: 'warn', icon: <PenIcon /> }));
@@ -192,4 +199,8 @@ function LevelCard({ p }: { p: LevelInfo }) {
       </span>
     </Link>
   );
+}
+
+function MailIcon() {
+  return <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 6.5L12 13l8.5-6.5" strokeLinejoin="round" /></svg>;
 }

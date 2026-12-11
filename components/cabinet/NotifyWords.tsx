@@ -66,9 +66,9 @@ export default function NotifyWords() {
   return (
     <section className="cab-card p-6 sm:p-7 space-y-5" aria-labelledby="notify-h">
       <div>
-        <h2 id="notify-h" className="font-semibold text-lg text-[var(--dash-text)]">Нові завдання в Telegram</h2>
+        <h2 id="notify-h" className="font-semibold text-lg text-[var(--dash-text)]">Мої предмети</h2>
         <p className="mt-1 text-[14px] leading-[20px] text-[var(--dash-text-muted)] max-w-2xl">
-          Бот надішле завдання, у темі чи описі якого є одне з ваших слів. Додайте предмети й типи робіт, які берете: «економіка», «курсова», «excel».
+          Бот надішле завдання, у темі чи описі якого є одне з ваших слів, а на біржі вони будуть у вкладці «За моїми предметами». Додайте предмети й типи робіт, які берете: «економіка», «курсова», «excel».
         </p>
       </div>
       {!saved ? <div className="skeleton h-20 rounded-xl" /> : (

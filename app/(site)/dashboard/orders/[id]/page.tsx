@@ -445,6 +445,9 @@ export default function OrderDetailPage() {
                 </div>
                 <h3 className="font-semibold text-lg text-[var(--dash-text)] mb-1">Чекаємо на відгуки експертів</h3>
                 <p className="text-sm text-[var(--dash-text-muted)] max-w-sm mx-auto">Перші відгуки зазвичай приходять за кілька хвилин. Сторінка оновиться сама.</p>
+                {isCustomer && (
+                  <Link href="/dashboard/experts?tab=favorite" className="cab-btn cab-btn-soft mt-5">Запросити обраних експертів</Link>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 pt-3">
@@ -457,6 +460,7 @@ export default function OrderDetailPage() {
                     onChat={() => setDrawer({ kind: 'chat', offerId: o.id })}
                     onProfile={() => setDrawer({ kind: 'profile', offerId: o.id })}
                     onDecline={isCustomer ? () => setDeclineFor(o) : undefined}
+                    onHidden={() => setOffers(prev => prev.filter(x => x.executor_id !== o.executor_id))}
                   />
                 ))}
                 {/* Like A24's last cell: without Telegram, new offers are easy to miss. */}
@@ -486,7 +490,8 @@ export default function OrderDetailPage() {
       <SideDrawer open={drawer?.kind === 'profile' && !!drawerOffer} onClose={closeDrawer}
         label={drawerOffer ? `Профіль ${shortName(drawerOffer.client_name)}` : 'Профіль експерта'}>
         {drawerOffer && (
-          <ExpertProfile {...profileForOffer(drawerOffer)} canChoose={isCustomer}
+          <ExpertProfile {...profileForOffer(drawerOffer)} canChoose={isCustomer} customerTools={isCustomer}
+            onHidden={() => { const ex = drawerOffer.executor_id; closeDrawer(); setOffers(prev => prev.filter(x => x.executor_id !== ex)); }}
             onChoose={() => setConfirm(drawerOffer)}
             onChat={() => setDrawer({ kind: 'chat', offerId: drawerOffer.id })} />
         )}

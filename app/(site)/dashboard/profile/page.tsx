@@ -9,7 +9,6 @@ import ExpertProfile from '@/components/cabinet/ExpertProfile';
 import SideDrawer from '@/components/cabinet/SideDrawer';
 import NotifyWords from '@/components/cabinet/NotifyWords';
 import { useRole } from '../layout';
-import KeywordsEditor from '@/components/cabinet/KeywordsEditor';
 
 const BOT_URL = 'https://t.me/Shpargalochka_bot';
 
@@ -134,7 +133,6 @@ export default function ProfilePage() {
         </Link>
       </section>
 
-      {asExpert && <KeywordsEditor />}
 
       <section className="cab-card p-6 sm:p-7">
         <h2 className="font-semibold text-lg text-[var(--dash-text)]">Сповіщення</h2>

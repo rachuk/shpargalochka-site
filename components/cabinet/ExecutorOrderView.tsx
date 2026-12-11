@@ -89,6 +89,9 @@ function ExchangeOrder({ task, onChanged }: { task: ExecTask; onChanged: (t: Exe
           <span className="cab-chip">{task.bids_count ? `${task.bids_count} ${plural(task.bids_count, 'заявка', 'заявки', 'заявок')}` : 'Ще без заявок'}</span>
           <span className="cab-chip">Опубліковано {timeAgo(task.date_add)}</span>
           {task.deadline && <span className="cab-chip">Залишилось {timeLeft(task.deadline)}</span>}
+          {task.customer_stats?.invited_me && !offer && (
+            <span className="cab-chip !border-[var(--dash-accent)] !bg-[var(--dash-accent-bg)] !text-[var(--dash-accent-hover)] font-semibold">Замовник запросив вас</span>
+          )}
           {task.customer_stats && (
             task.customer_stats.worked_with_me
               ? <span className="cab-chip !border-amber-200 !bg-amber-50 !text-amber-800">Ви вже працювали з цим замовником</span>
