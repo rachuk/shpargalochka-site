@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchAuth } from '@/lib/auth';
-import { fmtDateTime, timeLeft, uah, type ExecTask } from '@/lib/cabinet';
+import { fmtDateTime, shortName, timeLeft, uah, type ExecTask } from '@/lib/cabinet';
 import { ExpertAvatar } from './ExpertBits';
 import OrderChat from './OrderChat';
 import { Actions, Modal } from './OrderWorkspace';
@@ -88,10 +88,11 @@ export default function ExecutorWorkspace({ task, myId, onChanged }: Props) {
   const req = task.requests ?? {};
   const canAct = state === 'in_work' || state === 'guarantee';
   const closed = ['completed', 'refunded', 'expired', 'cancelled'].includes(state);
-  const customer = 'Замовник';
+  // The customer's first name and initial, as offer cards show experts.
+  const customer = task.client_name ? shortName(task.client_name) : 'Замовник';
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] items-start">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] items-start">
       <div ref={topRef} className="space-y-4 lg:col-start-2 lg:row-start-1 empty:hidden">
         {(notice || error) && !dialog && (
           <p role={error ? 'alert' : 'status'} className={`rounded-2xl px-4 py-3 text-sm ${error ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-800'}`}>{error || notice}</p>

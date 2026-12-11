@@ -317,10 +317,15 @@ export default function OrderDetailPage() {
                   </div>
                 )}
               </div>
-              {isCustomer && !task.executor_id && ['published', 'moderation', 'draft', 'expired'].includes(rawStatus ?? '') && (
+              {isCustomer && (
                 <div className="lg:col-span-2 pt-4 border-t border-[var(--dash-border)] flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-[13px] text-[var(--dash-text-muted)]">Експерта ще не обрано, тож завдання можна прибрати з біржі.</p>
-                  <button type="button" onClick={() => setDeleting(true)} className="text-sm font-semibold text-red-600 hover:underline">Видалити завдання</button>
+                  <Link href={`/dashboard/orders/new?dup=${task.id}`} className="text-sm font-semibold text-[var(--dash-accent)] hover:underline py-1">Дублювати завдання</Link>
+                  {!task.executor_id && ['published', 'moderation', 'draft', 'expired'].includes(rawStatus ?? '') && (
+                    <span className="flex flex-wrap items-center gap-3">
+                      <span className="text-[13px] text-[var(--dash-text-muted)]">Експерта ще не обрано, тож завдання можна прибрати з біржі.</span>
+                      <button type="button" onClick={() => setDeleting(true)} className="text-sm font-semibold text-red-600 hover:underline py-1">Видалити завдання</button>
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -408,10 +413,28 @@ export default function OrderDetailPage() {
             </div>
 
             {tipsOpen && (
-              <div className="cab-card p-5 sm:p-6 mb-6 grid sm:grid-cols-3 gap-5 text-[14px] leading-[20px] text-[var(--dash-text)]">
-                <p><strong className="block mb-1">Подивіться на досвід</strong>Рейтинг, кількість робіт і частка зданих вчасно показують, наскільки експерт надійний.</p>
-                <p><strong className="block mb-1">Поспілкуйтеся до оплати</strong>Напишіть 2–3 кандидатам: хто відповідає швидко й по суті, той і працюватиме так само.</p>
-                <p><strong className="block mb-1">Гроші під захистом</strong>Оплата заморожується на платформі, і експерт отримає її лише після того, як ви приймете роботу.</p>
+              <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="tips-h"
+                onClick={e => { if (e.target === e.currentTarget) setTipsOpen(false); }}>
+                <div className="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white p-6 sm:p-8">
+                  <h2 id="tips-h" className="font-[family-name:var(--font-heading)] text-2xl font-bold text-[var(--dash-text)]">Як обрати експерта</h2>
+                  <ol className="mt-5 space-y-4 text-[15px] leading-[22px] text-[var(--dash-text)]">
+                    {[
+                      ['Подивіться на рейтинг', 'Рейтинг, кількість робіт і частка зданих вчасно показують, наскільки експерт надійний. Значок «Рекомендуємо» — наш вибір за ціною й досвідом.'],
+                      ['Почитайте відгуки', 'Натисніть на ім’я експерта: у профілі — оцінки за критеріями й відгуки студентів, які вже отримали роботу.'],
+                      ['Поспілкуйтеся до оплати', 'Напишіть 2–3 кандидатам: уточніть деталі, терміни й ціну. Хто відповідає швидко й по суті, той і працюватиме так само.'],
+                      ['Будьте на зв’язку', 'Найкращі експерти швидко беруть інші замовлення. Відповідайте на відгуки й обирайте, поки пропозиція актуальна.'],
+                      ['Ніколи не платіть поза платформою', 'Якщо експерт просить оплату на картку чи в інший месенджер — це шахрайство. Лише тут гроші під захистом, а правки й повернення гарантовані.'],
+                      ['Немає підходящих відгуків? Зачекайте', 'Нові відгуки приходять протягом дня. Ми повідомимо про кожен.'],
+                    ].map(([t, d], i) => (
+                      <li key={t} className="flex gap-3"><span className="w-7 h-7 shrink-0 rounded-full bg-[var(--dash-accent)] text-white text-sm font-bold flex items-center justify-center">{i + 1}</span><span><strong className="block">{t}</strong><span className="text-[var(--dash-text-muted)]">{d}</span></span></li>
+                    ))}
+                  </ol>
+                  <div className="mt-6 rounded-2xl bg-[var(--dash-accent-bg)] p-4 text-[15px] leading-[22px] text-[var(--dash-text)]">
+                    <strong className="block">10 днів на перевірку</strong>
+                    Після терміну здачі у вас 10 днів, щоб показати роботу викладачу й попросити безкоштовні правки. Експерт отримає гроші лише після того, як ви приймете роботу.
+                  </div>
+                  <button type="button" onClick={() => setTipsOpen(false)} className="cab-btn cab-btn-primary w-full mt-6">Усе зрозуміло</button>
+                </div>
               </div>
             )}
 
@@ -436,6 +459,14 @@ export default function OrderDetailPage() {
                     onDecline={isCustomer ? () => setDeclineFor(o) : undefined}
                   />
                 ))}
+                {/* Like A24's last cell: without Telegram, new offers are easy to miss. */}
+                {isCustomer && !user?.chat_id && (
+                  <Link href="/dashboard/settings" className="cab-card cab-card-hover p-6 flex flex-col justify-center gap-2 no-underline border-2 border-dashed !border-[var(--dash-border)]">
+                    <span className="font-semibold text-[var(--dash-text)]">Не пропустіть жодного нового відгуку</span>
+                    <span className="text-[14px] leading-5 text-[var(--dash-text-muted)]">Увімкніть сповіщення в браузері або підключіть Telegram-бот — ми повідомимо про кожен відгук і повідомлення.</span>
+                    <span className="text-[14px] font-semibold text-[var(--dash-accent)]">Налаштувати сповіщення →</span>
+                  </Link>
+                )}
               </div>
             )}
           </section>

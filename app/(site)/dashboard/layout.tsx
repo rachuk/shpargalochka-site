@@ -23,6 +23,7 @@ const NAV_EXECUTOR = [
   { href: '/dashboard/available', label: 'Біржа' },
   { href: '/dashboard/work', label: 'Мої замовлення' },
   { href: '/dashboard/bids', label: 'Мої заявки' },
+  { href: '/dashboard/progress', label: 'Мої успіхи' },
 ];
 
 const MOBILE_NAV_CUSTOMER = [
@@ -260,10 +261,14 @@ function DashboardShell({ children }: { children: ReactNode }) {
           </div>
 
           {/* Balance */}
-          {isExecutorView && user.balance && Number(user.balance) > 0 && (
-            <div className="hidden sm:flex items-center gap-1 text-sm whitespace-nowrap">
+          {/* Like A24's header: the balance is always one click from «Вивести». */}
+          {user.balance != null && Number(user.balance) > 0 && (
+            <Link href={isExecutorView ? '/dashboard/balance?tab=withdraw' : '/dashboard/balance'}
+              className="hidden sm:flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm whitespace-nowrap hover:bg-[var(--dash-accent-bg)] transition-colors"
+              title={isExecutorView ? 'Баланс · вивести гроші' : 'Баланс'}>
               <span className="font-semibold text-[var(--dash-text)]">{user.balance} ₴</span>
-            </div>
+              {isExecutorView && <span className="text-[12px] font-semibold text-[var(--dash-accent)]">Вивести</span>}
+            </Link>
           )}
 
           {/* Avatar dropdown */}
@@ -295,6 +300,12 @@ function DashboardShell({ children }: { children: ReactNode }) {
                   <svg className="w-4 h-4 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M3 7.5A2.5 2.5 0 015.5 5h13A2.5 2.5 0 0121 7.5v9a2.5 2.5 0 01-2.5 2.5h-13A2.5 2.5 0 013 16.5v-9zM16 12h2" /></svg>
                   Баланс
                 </Link>
+                {role === 'executor' && (
+                  <Link href="/dashboard/progress" className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-accent-bg)] transition-colors">
+                    <svg className="w-4 h-4 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4zM7 6H4a3 3 0 003 3M17 6h3a3 3 0 01-3 3" /></svg>
+                    Мої успіхи
+                  </Link>
+                )}
                 <Link href="/dashboard/referral" className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-accent-bg)] transition-colors">
                   <svg className="w-4 h-4 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M18 7.5v3m0 0v3m0-3h3m-3 0h-3M12.75 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zM3 19.235v-.11a6.375 6.375 0 0112.75 0v.109A12.318 12.318 0 019.374 21C7.043 21 4.862 20.355 3 19.235z" /></svg>
                   Запросити друзів

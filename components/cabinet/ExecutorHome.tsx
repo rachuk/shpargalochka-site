@@ -26,6 +26,7 @@ export default function ExecutorHome() {
   const [bids, setBids] = useState<MyBid[] | null>(null);
   const [fresh, setFresh] = useState<ExecTask[] | null>(null);
   const [me, setMe] = useState<ExpertProfileData | null>(null);
+  const [level, setLevel] = useState<LevelInfo | null>(null);
   const [preview, setPreview] = useState(false);
   const closePreview = useCallback(() => setPreview(false), []);
 
@@ -33,6 +34,8 @@ export default function ExecutorHome() {
     fetchAuth<ExecTask[]>('/tasks/executor_tasks/').then(d => setWork(d ?? [])).catch(() => setWork([]));
     fetchAuth<MyBid[]>('/feedbacks/my/').then(d => setBids(d ?? [])).catch(() => setBids([]));
     fetchAuth<ExecTask[]>('/tasks/available_tasks/').then(d => setFresh(d ?? [])).catch(() => setFresh([]));
+    // Only a well-formed answer: the home page must not depend on this block.
+    fetchAuth<LevelInfo>('/executor/progress/').then(d => { if (Array.isArray(d?.levels) && d?.limits && d?.stats) setLevel(d); }).catch(() => {});
   }, []);
   useEffect(() => {
     if (user?.id) fetchAuth<ExpertProfileData>(`/executors/${user.id}/`).then(d => d && setMe(d)).catch(() => {});
@@ -100,6 +103,8 @@ export default function ExecutorHome() {
         </div>
       </section>
 
+      {level && <LevelCard p={level} />}
+
       {attention.length > 0 && (
         <section className="space-y-3" aria-labelledby="attn-h">
           <h2 id="attn-h" className="font-semibold text-lg text-[var(--dash-text)]">Потребує уваги</h2>
@@ -153,5 +158,38 @@ export default function ExecutorHome() {
         </SideDrawer>
       )}
     </div>
+  );
+}
+
+interface LevelInfo {
+  level: string; next: string | null;
+  levels: { key: string; uk: string; done: number }[];
+  stats: { done: number };
+  limits: { max_active: number; used_active: number; max_sum: number; used_sum: number };
+  achievements: { key: string; title: string; earned: boolean }[];
+}
+
+/** Like A24's «Ваш уровень»: the level, progress to the next one, the limit in use. */
+function LevelCard({ p }: { p: LevelInfo }) {
+  const idx = p.levels.findIndex(l => l.key === p.level);
+  const cur = p.levels[idx];
+  const next = p.next ? p.levels.find(l => l.key === p.next) : null;
+  const pct = next ? Math.min(99, Math.round((Math.min(p.stats.done, next.done) / Math.max(1, next.done)) * 100)) : 100;
+  const earned = p.achievements.filter(a => a.earned).length;
+  return (
+    <Link href="/dashboard/progress" className="cab-card cab-card-hover p-5 sm:p-6 no-underline grid gap-4 sm:grid-cols-[1fr_auto] sm:items-center">
+      <span className="min-w-0">
+        <span className="block text-[13px] text-[var(--dash-text-muted)]">Ваш рівень</span>
+        <span className="block font-[family-name:var(--font-heading)] text-xl font-bold text-[var(--dash-text)]">{cur?.uk}</span>
+        <span className="mt-2 block h-2 rounded-full bg-[var(--dash-bg)] overflow-hidden"><span className="block h-full rounded-full bg-[var(--dash-accent)]" style={{ width: `${pct}%` }} /></span>
+        <span className="mt-1.5 block text-[13px] text-[var(--dash-text-muted)]">
+          {next ? `До рівня «${next.uk}»: здано ${p.stats.done} з ${next.done}` : 'Максимальний рівень'} · нагород: {earned} з {p.achievements.length}
+        </span>
+      </span>
+      <span className="flex gap-6 text-[13px] text-[var(--dash-text-muted)]">
+        <span><span className="block font-[family-name:var(--font-heading)] text-xl font-bold text-[var(--dash-text)] tabular-nums">{p.limits.used_active}/{p.limits.max_active}</span>активних</span>
+        <span><span className="block font-[family-name:var(--font-heading)] text-xl font-bold text-[var(--dash-text)] tabular-nums">{uah(p.limits.max_sum)}</span>ліміт суми</span>
+      </span>
+    </Link>
   );
 }

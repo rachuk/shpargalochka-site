@@ -213,7 +213,7 @@ function OfferForm({ task, onChanged }: { task: ExecTask; onChanged: (t: ExecTas
       <textarea id="offer-text" value={text} onChange={e => setText(e.target.value)} rows={4} maxLength={1000}
         placeholder="Чому саме ви: досвід з цієї теми, як підійдете до роботи, коли зможете здати."
         className="mt-2 w-full rounded-xl border border-transparent bg-slate-50 px-4 py-3 text-[15px] leading-[22px] focus:outline-none focus:bg-white focus:border-[var(--dash-accent)] resize-y" />
-      {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}{/ліміт|рівень|депозит|призупинено/i.test(error) && <> <Link href="/dashboard/progress" className="font-semibold underline">Як підняти ліміт →</Link></>}</p>}
       <button type="submit" disabled={busy} className="cab-btn cab-btn-primary w-full mt-4">{busy ? 'Надсилаємо…' : 'Подати заявку'}</button>
     </form>
   );
@@ -278,7 +278,7 @@ function MyOfferCard({ task, onChanged, onChat, editable }: { task: ExecTask; on
           <label htmlFor="edit-text" className="mt-4 block text-[15px] font-semibold text-[var(--dash-text)]">Коментар</label>
           <textarea id="edit-text" value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={1000}
             className="mt-2 w-full rounded-xl border border-transparent bg-slate-50 px-4 py-3 text-[15px] focus:outline-none focus:bg-white focus:border-[var(--dash-accent)] resize-y" />
-          {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+          {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}{/ліміт|рівень|депозит|призупинено/i.test(error) && <> <Link href="/dashboard/progress" className="font-semibold underline">Як підняти ліміт →</Link></>}</p>}
           <div className="mt-4 flex gap-2">
             <button type="button" onClick={() => setEditing(false)} disabled={busy} className="cab-btn cab-btn-soft flex-1">Скасувати</button>
             <button type="button" onClick={save} disabled={busy} className="cab-btn cab-btn-primary flex-1">Зберегти</button>

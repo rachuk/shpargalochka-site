@@ -100,7 +100,7 @@ export function SafeDeal() {
       {open && (
         <span id={tipId} role="tooltip" className="absolute z-30 bottom-full left-0 mb-2 w-64 rounded-xl bg-slate-900 text-white text-xs leading-relaxed p-3 shadow-lg">
           <strong className="block mb-1">Безпечна угода</strong>
-          Гроші заморожені на платформі, поки ви не приймете роботу. Якщо робота не відповідає вимогам — повернемо кошти.
+          Гроші заморожені на платформі, поки ви не приймете роботу. 10 днів після терміну здачі — на перевірку й безкоштовні правки. Якщо робота не відповідає вимогам — повернемо кошти.
         </span>
       )}
     </span>

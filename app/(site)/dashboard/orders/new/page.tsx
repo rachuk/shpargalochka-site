@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { getAccessToken } from '@/lib/auth';
+import { fetchAuth, getAccessToken } from '@/lib/auth';
 import { track } from '@/lib/analytics';
 import SearchSelect, { type SelectOption } from '@/components/cabinet/SearchSelect';
 
@@ -10,6 +10,7 @@ interface DictItem { id: number; code: string; name: string; category?: string }
 interface Stats { total_executors: number; completed_orders: number; average_rating: number }
 
 const TITLE_MAX = 110;
+const MORE_MAX = 2000; // Tasks.more on the backend
 const MAX_FILE_MB = 20; // the API skips larger files
 const ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.txt,.rtf,.jpg,.jpeg,.png,.gif,.webp,.heic';
 
@@ -61,7 +62,7 @@ export default function NewOrderPage() {
   const desc = params.get('desc') ?? '';
   useEffect(() => {
     if (!desc) return;
-    setMore(desc);
+    setMore(desc.slice(0, MORE_MAX));
     setTitle(desc.split('\n')[0].slice(0, TITLE_MAX));
   }, [desc]);
   useEffect(() => {
@@ -75,6 +76,21 @@ export default function NewOrderPage() {
   useEffect(() => {
     if (typeParam && workTypes.some(w => w.code === typeParam)) setWorkType(typeParam);
   }, [typeParam, workTypes]);
+  // «Дублювати завдання»: the same topic, description, type and subject, a new deadline.
+  const dupId = params.get('dup') ?? '';
+  useEffect(() => {
+    if (!/^\d+$/.test(dupId)) return;
+    fetchAuth<{ subject: string; more: string | null; work_type_code: string | null; subject_fk: number | null }>(`/tasks/${dupId}/`)
+      .then(t => {
+        if (!t) return;
+        setTitle((t.subject || '').slice(0, TITLE_MAX));
+        setMore((t.more || '').slice(0, MORE_MAX));
+        if (t.work_type_code) setWorkType(t.work_type_code);
+        if (t.subject_fk) setSubjectId(String(t.subject_fk));
+      })
+      .catch(() => {});
+  }, [dupId]);
+
   // A "work type × subject" page passes its subject slug too.
   const subjectParam = params.get('subject') ?? '';
   useEffect(() => {
@@ -200,9 +216,10 @@ export default function NewOrderPage() {
 
           <div>
             <label htmlFor="more" className="block text-[15px] font-semibold text-[var(--dash-text)] mb-2">Опис завдання</label>
-            <textarea id="more" value={more} onChange={e => setMore(e.target.value)} rows={6}
+            <textarea id="more" value={more} maxLength={MORE_MAX} onChange={e => setMore(e.target.value)} rows={6}
               placeholder="Вимоги викладача, обсяг, унікальність, оформлення, що вже зроблено. Чим детальніше — тим точніші відгуки й ціни."
               className="w-full rounded-xl border border-transparent bg-slate-50 px-4 py-3 text-[15px] leading-[22px] text-[var(--dash-text)] placeholder:text-[var(--dash-text-muted)] focus:outline-none focus:bg-white focus:border-[var(--dash-accent)] resize-y" />
+            {more.length > MORE_MAX * 0.8 && <p className="mt-1 text-right text-[13px] text-[var(--dash-text-muted)]">{more.length}/{MORE_MAX}</p>}
           </div>
 
           <div>

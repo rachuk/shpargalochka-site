@@ -34,10 +34,13 @@ export default function ExchangePage() {
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<Sort>('new');
   const [type, setType] = useState('');
+  // The bot's keyword filter («ключові слова») narrows the list; the whole exchange is one tap away.
+  const [everything, setEverything] = useState(false);
 
   useEffect(() => {
-    fetchAuth<ExecTask[]>('/tasks/available_tasks/').then(d => setTasks(d ?? [])).catch(e => setError(e.message));
-  }, []);
+    setTasks(null);
+    fetchAuth<ExecTask[]>(`/tasks/available_tasks/${everything ? '?all=1' : ''}`).then(d => setTasks(d ?? [])).catch(e => setError(e.message));
+  }, [everything]);
 
   const types = useMemo(() => Array.from(new Set((tasks ?? []).map(t => t.work_type).filter(Boolean) as string[])).sort(), [tasks]);
   const list = useMemo(() => {
@@ -62,6 +65,12 @@ export default function ExchangePage() {
           </p>
         </div>
         <Link href="/dashboard/bids" className="cab-btn cab-btn-soft">Мої заявки</Link>
+      </div>
+
+      <div role="tablist" aria-label="Які завдання показувати" className="flex flex-wrap items-center gap-2">
+        <button type="button" role="tab" aria-selected={!everything} onClick={() => setEverything(false)} className={`rounded-full px-4 py-2 text-[14px] font-semibold ${!everything ? 'bg-[var(--dash-accent)] text-white' : 'bg-white ring-1 ring-[var(--dash-border)] text-[var(--dash-text)]'}`}>За моїми предметами</button>
+        <button type="button" role="tab" aria-selected={everything} onClick={() => setEverything(true)} className={`rounded-full px-4 py-2 text-[14px] font-semibold ${everything ? 'bg-[var(--dash-accent)] text-white' : 'bg-white ring-1 ring-[var(--dash-border)] text-[var(--dash-text)]'}`}>Уся біржа</button>
+        <Link href="/dashboard/profile#keywords" className="text-[13px] text-[var(--dash-accent)] hover:underline py-1">Змінити предмети й ключові слова</Link>
       </div>
 
       <section className="cab-card p-4 sm:p-5 space-y-3">
