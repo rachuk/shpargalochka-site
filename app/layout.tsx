@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Inter, Onest } from 'next/font/google';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
+import { AnalyticsHead } from '@/components/AnalyticsHead';
 import './globals.css';
 
 const inter = Inter({ subsets: ['latin', 'cyrillic'], variable: '--font-body', display: 'swap' });
@@ -28,6 +29,9 @@ const ORG_JSONLD = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="uk" className={`${inter.variable} ${onest.variable}`}>
+      <head>
+        <AnalyticsHead />
+      </head>
       <body className="min-h-screen flex flex-col bg-white text-gray-900 font-body">
         <Header />
         <main className="flex-1">{children}</main>
