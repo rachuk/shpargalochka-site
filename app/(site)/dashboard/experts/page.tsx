@@ -154,11 +154,11 @@ export default function ExpertsPage() {
                 {e.criteria_averages?.punctuality != null && <>, вчасність {e.criteria_averages.punctuality.toFixed(1)} з 5</>}
                 {e.recommend_rate != null && <>, рекомендують {Math.round(e.recommend_rate)}%</>}
               </p>
-              <div className="mt-auto pt-5 flex flex-col min-[360px]:flex-row gap-3">
-                <button type="button" onClick={() => setOpened({ id: e.id, name: e.name })} className="cab-btn cab-btn-soft min-[360px]:flex-1">Профіль</button>
+              <div className="mt-auto pt-5 flex flex-wrap gap-3 [&>*]:flex-1 [&>*]:whitespace-nowrap">
+                <button type="button" onClick={() => setOpened({ id: e.id, name: e.name })} className="cab-btn cab-btn-soft min-w-[110px]">Профіль</button>
                 {tab === 'blocked'
-                  ? <button type="button" onClick={() => saveRelation(e.id, { blocked: false }).catch(() => {})} className="cab-btn cab-btn-outline min-[360px]:flex-1">Показувати знову</button>
-                  : <InviteButton expertId={e.id} name={e.name} className="cab-btn cab-btn-outline min-[360px]:flex-1" />}
+                  ? <button type="button" onClick={() => saveRelation(e.id, { blocked: false }).catch(() => {})} className="cab-btn cab-btn-outline">Показувати знову</button>
+                  : <InviteButton expertId={e.id} name={e.name} className="cab-btn cab-btn-outline" />}
               </div>
             </article>
           ))}
