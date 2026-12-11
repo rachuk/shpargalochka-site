@@ -75,6 +75,23 @@ export function OnTimeBadge({ percent }: { percent: number }) {
   );
 }
 
+const LEVEL_BADGE = {
+  experienced: { label: 'Досвідчений', title: 'Досвідчений експерт: щонайменше 5 виконаних робіт і рейтинг від 4,3', cls: 'bg-violet-50 text-violet-700' },
+  pro: { label: 'Профі', title: 'Профі: щонайменше 15 виконаних робіт і рейтинг від 4,5', cls: 'bg-amber-50 text-amber-800' },
+} as const;
+
+/** The expert's trust level, from «Досвідчений» up (bot/services/executor_program.py). */
+export function LevelBadge({ level }: { level?: 'experienced' | 'pro' | null }) {
+  if (!level || !(level in LEVEL_BADGE)) return null;
+  const b = LEVEL_BADGE[level];
+  return (
+    <span className={`inline-flex items-center gap-1 h-5 px-1.5 rounded-full text-[11px] font-semibold shrink-0 ${b.cls}`} title={b.title}>
+      <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4z" strokeLinejoin="round" /></svg>
+      {b.label}
+    </span>
+  );
+}
+
 /** Shield next to a price; explains the safe deal on hover and on keyboard focus. */
 export function SafeDeal() {
   const [open, setOpen] = useState(false);

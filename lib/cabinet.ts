@@ -27,6 +27,8 @@ export interface ExpertStats {
   is_online: boolean;
   is_new: boolean;
   member_since: string | null;
+  /** Only «experienced» and «pro» are shown to customers. */
+  level?: 'experienced' | 'pro' | null;
 }
 
 export interface OfferChat {

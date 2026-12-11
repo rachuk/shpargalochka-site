@@ -6,7 +6,7 @@ import {
   CRITERIA_LABELS, listedPrice, plural, shortName, timeAgo, uah,
   type Criterion, type ExpertProfileData, type ExpertStats, type Offer,
 } from '@/lib/cabinet';
-import { ExpertAvatar, StarIcon, VerifiedBadge } from './ExpertBits';
+import { ExpertAvatar, LevelBadge, StarIcon, VerifiedBadge } from './ExpertBits';
 import { RelationPanel } from './ExpertActions';
 
 interface ExpertProfileProps {
@@ -87,6 +87,7 @@ export default function ExpertProfile({ executorId, name, initialStats, price, c
           <div className="flex items-center gap-2">
             <h2 className="font-[family-name:var(--font-heading)] text-2xl font-bold text-[var(--dash-text)] truncate">{shortName(name)}</h2>
             {s?.verified && <VerifiedBadge />}
+            <LevelBadge level={s?.level} />
           </div>
           <p className="text-[15px] text-[var(--dash-text)] mt-1">{s?.education || 'Освіту не вказано'}</p>
           {s && s.reviews_count > 0 && (

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { listedPrice, plural, shortName, uah, type Offer } from '@/lib/cabinet';
-import { ExpertAvatar, OnTimeBadge, SafeDeal, VerifiedBadge } from './ExpertBits';
+import { ExpertAvatar, LevelBadge, OnTimeBadge, SafeDeal, VerifiedBadge } from './ExpertBits';
 import { FavoriteButton, NoteLine } from './ExpertActions';
 import { relationOf, saveRelation, useRelations } from '@/lib/relations';
 
@@ -72,6 +72,7 @@ export default function OfferCard({ offer, canChoose, onChoose, onChat, onProfil
               {name}
             </button>
             {s?.verified && <VerifiedBadge />}
+            <LevelBadge level={s?.level} />
             {s?.on_time_percent != null && s.on_time_percent >= 90 && <OnTimeBadge percent={s.on_time_percent} />}
           </div>
           {onDecline && rel.note && (
