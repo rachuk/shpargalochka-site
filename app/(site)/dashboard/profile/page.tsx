@@ -73,7 +73,7 @@ export default function ProfilePage() {
         <div className="min-w-0">
           <p className="font-semibold text-xl text-[var(--dash-text)] truncate">{user.name || 'Без імені'}</p>
           <p className="text-[14px] text-[var(--dash-text-muted)]">
-            {user.login ? `@${user.login} · ` : ''}{user.is_executor ? 'Замовник і виконавець' : 'Замовник'}
+            {user.login ? `@${user.login} · ` : ''}{user.is_executor ? 'Замовник і експерт' : 'Замовник'}
           </p>
         </div>
         {asExpert && <button type="button" onClick={() => setPreview(true)} className="ml-auto cab-btn cab-btn-soft hidden sm:inline-flex">Як мене бачать замовники</button>}

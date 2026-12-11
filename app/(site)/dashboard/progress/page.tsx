@@ -110,7 +110,7 @@ export default function ProgressPage() {
     }
   }
 
-  if (error && !p) return <div className="cab-card p-6 text-[15px] text-[var(--dash-text)]">{error === 'Розділ доступний виконавцям' ? 'Цей розділ — для експертів. Перемкніться в режим експерта або станьте автором.' : error}</div>;
+  if (error && !p) return <div className="cab-card p-6 text-[15px] text-[var(--dash-text)]">{error === 'Розділ доступний виконавцям' ? 'Цей розділ — для експертів. Перемкніться в режим експерта або станьте експертом на сторінці «Стати експертом».' : error}</div>;
   if (!p) return <div className="space-y-4">{[0, 1, 2].map(i => <div key={i} className="skeleton h-32 rounded-[var(--cab-card-radius)]" />)}</div>;
 
   const idx = p.levels.findIndex(l => l.key === p.level);

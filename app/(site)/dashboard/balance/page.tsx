@@ -75,7 +75,7 @@ function note(i: LedgerItem, executor: boolean): string {
     case 'referral': return 'Частка комісії за запрошеного користувача';
     case 'deposit': return 'Гроші переведено в депозит';
     case 'deposit_release': return 'Депозит повернено на баланс';
-    case 'penalty': case 'penalty_apply': return i.available > 0 ? 'Компенсація зі штрафу виконавця' : 'Штраф за порушення';
+    case 'penalty': case 'penalty_apply': return i.available > 0 ? 'Компенсація зі штрафу експерта' : 'Штраф за порушення';
     case 'penalty_cancel': return 'Штраф скасовано, кошти в депозиті';
     default: return '';
   }

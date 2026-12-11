@@ -286,7 +286,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
               <div className="absolute right-0 top-full mt-1 w-56 bg-white rounded-2xl border border-[var(--dash-border)] shadow-2xl py-1 z-50 animate-slide-up">
                 <div className="px-4 py-3 border-b border-[var(--dash-border)]">
                   <p className="text-sm font-semibold text-[var(--dash-text)] truncate">{user.name}</p>
-                  <p className="text-[11px] text-[var(--dash-text-muted)]">{isExecutorView ? 'Виконавець' : 'Замовник'}</p>
+                  <p className="text-[11px] text-[var(--dash-text-muted)]">{isExecutorView ? 'Експерт' : 'Замовник'}</p>
                 </div>
                 <Link href="/dashboard/profile" className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-accent-bg)] transition-colors">
                   <svg className="w-4 h-4 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" /></svg>
@@ -317,8 +317,14 @@ function DashboardShell({ children }: { children: ReactNode }) {
                 {canSwitchRole && (
                   <button onClick={() => { toggleRole(); setDropdownOpen(false); }} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-accent-bg)] transition-colors">
                     <svg className="w-4 h-4 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" /></svg>
-                    {isExecutorView ? 'Режим замовника' : 'Режим виконавця'}
+                    {isExecutorView ? 'Режим замовника' : 'Режим експерта'}
                   </button>
+                )}
+                {!canSwitchRole && (
+                  <Link href="/authors" className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-[var(--dash-text)] hover:bg-[var(--dash-accent-bg)] transition-colors">
+                    <svg className="w-4 h-4 text-[var(--dash-text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M4.26 10.15L12 6l7.74 4.15L12 14.3 4.26 10.15zM7 12v4.5c0 .8 2.2 2.5 5 2.5s5-1.7 5-2.5V12" /></svg>
+                    Стати експертом
+                  </Link>
                 )}
                 <div className="border-t border-[var(--dash-border)] mt-1 pt-1">
                   <button onClick={logout} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors">
