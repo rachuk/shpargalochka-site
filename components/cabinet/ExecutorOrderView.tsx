@@ -205,8 +205,8 @@ function OfferForm({ task, onChanged }: { task: ExecTask; onChanged: (t: ExecTas
           className="cab-input w-full pr-10" aria-describedby="offer-price-hint" />
         <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--dash-text-muted)]" aria-hidden="true">₴</span>
       </div>
-      <p id="offer-price-hint" className={`mt-1.5 text-[13px] ${negotiable ? 'text-amber-700' : 'text-[var(--dash-text-muted)]'}`} aria-live="polite">
-        {negotiable ? 'Без ціни заявку майже не обирають. Краще назвіть орієнтовну: її можна змінити після розмови.' : shown ? `Замовник побачить: ${uah(shown)} — з комісією сервісу` : 'Сума, яку ви отримаєте. Комісію сервісу замовник сплачує зверху.'}
+      <p id="offer-price-hint" className="mt-1.5 text-[13px] text-[var(--dash-text-muted)]" aria-live="polite">
+        {negotiable ? 'Напишіть у коментарі, що треба уточнити. Після розмови поставте ціну: без неї замовник не зможе вас обрати.' : shown ? `Замовник побачить: ${uah(shown)} — з комісією сервісу` : 'Сума, яку ви отримаєте. Комісію сервісу замовник сплачує зверху.'}
       </p>
       <label className="mt-3 flex items-center gap-2 text-[14px] text-[var(--dash-text)]">
         <input type="checkbox" checked={negotiable} onChange={e => setNegotiable(e.target.checked)} className="w-4 h-4 accent-[var(--dash-accent)]" />
