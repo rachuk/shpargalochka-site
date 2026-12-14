@@ -46,7 +46,7 @@ export default function PrivacyPage() {
         <li>Отозвать согласие на обработку данных</li>
       </ul>
       <h2>7. Связь с нами</h2>
-      <p>По вопросам конфиденциальности обращайтесь к нам через <a href="https://t.me/Shpargalochka_bot">Telegram-бот</a> или на <a href="mailto:support@shpargalochka.org.ua">support@shpargalochka.org.ua</a>.</p>
+      <p>По вопросам конфиденциальности обращайтесь к нам через <a href="https://t.me/Shpargalochka_bot">Telegram-бот</a> или к администратору: <a href="https://t.me/Shparg_admin">@Shparg_admin</a>.</p>
     </div>
   );
 }
