@@ -39,9 +39,9 @@ const T = {
     recommend: (p: number) => `рекомендують ${p}%`,
     empty: 'Список експертів зараз оновлюється. Створіть завдання — експерти побачать його й запропонують ціну.',
     authorQ: 'Ви експерт у своєму предметі?', authorA: 'Беріть завдання з біржі й отримуйте оплату через платформу.', become: 'Стати автором',
-    profileTitle: (n: string) => `${n} — експерт Шпаргалочки: рейтинг і відгуки`,
+    profileTitle: (n: string, s: string) => s ? `${n} — експерт: ${s} | Шпаргалочка` : `${n} — експерт Шпаргалочки: рейтинг і відгуки`,
     profileDescription: (n: string, r: string, c: number, s: string) => `${n}: рейтинг ${r} з 5, ${c} ${pluralUk(c, 'відгук', 'відгуки', 'відгуків')} студентів.${s ? ` Предмети: ${s}.` : ''} Опишіть завдання — експерт запропонує ціну.`,
-    since: 'На платформі з', criteria: 'Оцінки за критеріями',
+    doneTitle: (n: string) => `Що вже виконано: ${n}`, since: 'На платформі з', criteria: 'Оцінки за критеріями',
     crit: { quality: 'Якість', speed: 'Швидкість', formatting: 'Оформлення', politeness: 'Ввічливість', punctuality: 'Вчасність' } as Record<string, string>,
     reviewsTitle: 'Відгуки студентів', noText: 'Оцінка без коментаря', recommends: 'Рекомендує',
     orderTitle: 'Потрібна допомога з цих предметів?', orderText: 'Створіть завдання — його побачать експерти з потрібних предметів і запропонують ціну. Оплата пройде через безпечну угоду.',
@@ -57,9 +57,9 @@ const T = {
     recommend: (p: number) => `рекомендуют ${p}%`,
     empty: 'Список экспертов сейчас обновляется. Создайте задание — эксперты увидят его и предложат цену.',
     authorQ: 'Вы эксперт в своём предмете?', authorA: 'Берите задания с биржи и получайте оплату через платформу.', become: 'Стать автором',
-    profileTitle: (n: string) => `${n} — эксперт Шпаргалочки: рейтинг и отзывы`,
+    profileTitle: (n: string, s: string) => s ? `${n} — эксперт: ${s} | Шпаргалочка` : `${n} — эксперт Шпаргалочки: рейтинг и отзывы`,
     profileDescription: (n: string, r: string, c: number, s: string) => `${n}: рейтинг ${r} из 5, ${c} ${pluralUk(c, 'отзыв', 'отзыва', 'отзывов')} студентов.${s ? ` Предметы: ${s}.` : ''} Опишите задание — эксперт предложит цену.`,
-    since: 'На платформе с', criteria: 'Оценки по критериям',
+    doneTitle: (n: string) => `Что уже выполнено: ${n}`, since: 'На платформе с', criteria: 'Оценки по критериям',
     crit: { quality: 'Качество', speed: 'Скорость', formatting: 'Оформление', politeness: 'Вежливость', punctuality: 'Пунктуальность' } as Record<string, string>,
     reviewsTitle: 'Отзывы студентов', noText: 'Оценка без комментария', recommends: 'Рекомендует',
     orderTitle: 'Нужна помощь по этим предметам?', orderText: 'Создайте задание — его увидят эксперты по нужным предметам и предложат цену. Оплата пройдёт через безопасную сделку.',
@@ -96,7 +96,7 @@ export async function ExpertsIndex({ locale }: { locale: Locale }) {
         <h1 className="font-[family-name:var(--font-heading)] text-3xl sm:text-4xl font-bold text-gray-900">{t.h1}</h1>
         <p className="mt-4 text-lg text-gray-600">{t.lead}</p>
         <div className="mt-6 flex flex-col sm:flex-row gap-3">
-          <Link href="/dashboard/orders/new" className="inline-flex justify-center bg-teal-700 hover:bg-teal-800 text-white font-semibold px-6 py-3 rounded-xl transition-colors">{t.create}</Link>
+          <Link href={lp(locale, '/order')} className="inline-flex justify-center bg-teal-700 hover:bg-teal-800 text-white font-semibold px-6 py-3 rounded-xl transition-colors">{t.create}</Link>
           <Link href={lp(locale, '/reviews')} className="inline-flex justify-center border border-gray-200 hover:border-gray-300 text-gray-700 font-semibold px-6 py-3 rounded-xl transition-colors">{t.readReviews}</Link>
         </div>
       </div>
@@ -155,9 +155,12 @@ export async function expertMetadata(locale: Locale, slug: string): Promise<Meta
   if (!e) return { title: t.title };
   const name = publicName(e.name, t.expert);
   const sName = await subjectName(locale);
-  const subj = (e.subjects ?? []).slice(0, 3).map(sName).join(', ');
+  const names = (e.subjects ?? []).map(sName);
+  const subj = names.slice(0, 3).join(', ');
+  // Two experts can share a first name: their subjects tell the titles apart.
+  const inTitle = [names.slice(0, 2).join(', '), names[0] ?? ''].find(x => t.profileTitle(name, x).length <= 65) ?? '';
   return {
-    title: { absolute: t.profileTitle(name) },
+    title: { absolute: t.profileTitle(name, inTitle) },
     description: t.profileDescription(name, e.average_rating.toFixed(1), e.total_reviews, subj),
     alternates: alternates(locale, `/helpers/${e.slug}`),
     // A profile with no reviews yet has nothing to show searchers.
@@ -208,13 +211,28 @@ export async function ExpertProfilePage({ locale, slug }: { locale: Locale; slug
               </ul>
             </section>
           )}
+          {!!e.work_types?.length && (
+            <section className="mt-8">
+              <h2 className="font-semibold text-gray-900">{t.doneTitle(name)}</h2>
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                {e.work_types.map(w => (
+                  <li key={w.slug}>
+                    <Link href={lp(locale, `/services/${w.slug}`)} className="flex items-baseline justify-between gap-3 rounded-xl ring-1 ring-gray-100 hover:ring-teal-200 px-4 py-3 text-[15px] transition-shadow">
+                      <span className="font-medium text-teal-800">{locale === 'ru' ? w.name_ru || w.name : w.name}</span>
+                      <span className="text-sm text-gray-500 whitespace-nowrap">{w.done}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section className="mt-10">
             <h2 className="font-[family-name:var(--font-heading)] text-2xl font-extrabold text-gray-900">{t.reviewsTitle}</h2>
             {withText.length > 0 ? (
               <ul className="mt-5 space-y-4">
                 {withText.map(({ r, text }) => (
                   <li key={r.id} className="rounded-2xl ring-1 ring-gray-100 p-5">
-                    <p className="text-sm"><span className="text-amber-500 font-semibold">★ {r.rating.toFixed(1)}</span><span className="text-gray-400"> · {new Date(r.date).toLocaleDateString(t.dateLocale, { month: 'long', year: 'numeric' })}</span></p>
+                    <p className="text-sm">{r.rating != null && <span className="text-amber-500 font-semibold">★ {r.rating.toFixed(1)} · </span>}<span className="text-gray-400">{new Date(r.date).toLocaleDateString(t.dateLocale, { month: 'long', year: 'numeric' })}</span></p>
                     <blockquote className="mt-2 text-[15px] leading-6 text-gray-700">«{text}»</blockquote>
                     <p className="mt-2 text-sm font-semibold text-gray-900">{publicName(r.customer_name)}</p>
                   </li>

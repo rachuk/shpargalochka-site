@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Locale } from '@/lib/i18n';
+import { lp, type Locale } from '@/lib/i18n';
 
 const COPY = {
   uk: { cta: 'Отримати пропозиції', label: 'Опишіть завдання', placeholder: 'Наприклад: курсова з економіки, 30 сторінок, здати до 20 грудня', note: 'Безкоштовно і ні до чого не зобов’язує' },
@@ -24,7 +24,7 @@ export default function QuickTask({ tone = 'dark', cta, id = 'quick-task', workT
     if (text.trim()) q.set('desc', text.trim());
     if (workType) q.set('type', workType);
     if (subject) q.set('subject', subject);
-    router.push(`/dashboard/orders/new${q.size ? `?${q}` : ''}`);
+    router.push(`${lp(locale, '/order')}${q.size ? `?${q}` : ''}`);
   }
 
   const dark = tone === 'dark';

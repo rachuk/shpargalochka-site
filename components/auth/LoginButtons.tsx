@@ -22,8 +22,8 @@ function loadScript(src: string): Promise<void> {
 }
 
 /** "Continue with Google" (Google Identity Services); gives an ID token to the callback. */
-export function GoogleButton({ clientId, onCredential, text = 'continue_with' }: {
-  clientId: string; onCredential: (credential: string) => void; text?: 'continue_with' | 'signin_with' | 'signup_with';
+export function GoogleButton({ clientId, onCredential, text = 'continue_with', lang = 'uk' }: {
+  clientId: string; onCredential: (credential: string) => void; text?: 'continue_with' | 'signin_with' | 'signup_with'; lang?: 'uk' | 'ru';
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const cb = useRef(onCredential);
@@ -36,11 +36,11 @@ export function GoogleButton({ clientId, onCredential, text = 'continue_with' }:
       if (!alive || !google || !ref.current) return;
       google.accounts.id.initialize({ client_id: clientId, callback: r => cb.current(r.credential) });
       google.accounts.id.renderButton(ref.current, {
-        theme: 'outline', size: 'large', shape: 'pill', text, locale: 'uk', width: Math.min(ref.current.offsetWidth || 320, BUTTON_MAX),
+        theme: 'outline', size: 'large', shape: 'pill', text, locale: lang, width: Math.min(ref.current.offsetWidth || 320, BUTTON_MAX),
       });
     }).catch(() => {});
     return () => { alive = false; };
-  }, [clientId, text]);
+  }, [clientId, text, lang]);
 
   return <div ref={ref} className="flex justify-center h-10 w-full max-w-[400px] mx-auto" />;
 }
@@ -51,12 +51,12 @@ export const BUTTON_MAX = 400;
 type TelegramLogin = { auth: (o: { bot_id: string; request_access?: string; lang?: string }, cb: (data: TelegramLoginData | false) => void) => void };
 
 /** Telegram's own login popup from a button that matches the Google one (same size and shape). */
-export function TelegramPopupButton({ botId, onAuth, label = 'Увійти через Telegram' }: { botId: string; onAuth: (data: TelegramLoginData) => void; label?: string }) {
+export function TelegramPopupButton({ botId, onAuth, label = 'Увійти через Telegram', lang = 'uk' }: { botId: string; onAuth: (data: TelegramLoginData) => void; label?: string; lang?: 'uk' | 'ru' }) {
   useEffect(() => { loadScript('https://telegram.org/js/telegram-widget.js?22').catch(() => {}); }, []);
   function open() {
     const tg = (window as unknown as { Telegram?: { Login?: TelegramLogin } }).Telegram;
     if (!tg?.Login) return;
-    tg.Login.auth({ bot_id: botId, request_access: 'write', lang: 'uk' }, data => { if (data) onAuth(data); });
+    tg.Login.auth({ bot_id: botId, request_access: 'write', lang }, data => { if (data) onAuth(data); });
   }
   return (
     <button type="button" onClick={open}
@@ -68,8 +68,8 @@ export function TelegramPopupButton({ botId, onAuth, label = 'Увійти че�
 }
 
 /** The Telegram Login Widget (fallback); each mounted widget gets its own global callback. */
-export function TelegramButton({ onAuth, size = 'large', botId }: { onAuth: (data: TelegramLoginData) => void; size?: 'large' | 'medium'; botId?: string }) {
-  if (botId) return <TelegramPopupButton botId={botId} onAuth={onAuth} />;
+export function TelegramButton({ onAuth, size = 'large', botId, lang = 'uk' }: { onAuth: (data: TelegramLoginData) => void; size?: 'large' | 'medium'; botId?: string; lang?: 'uk' | 'ru' }) {
+  if (botId) return <TelegramPopupButton botId={botId} onAuth={onAuth} lang={lang} label={lang === 'ru' ? 'Войти через Telegram' : 'Увійти через Telegram'} />;
   return <TelegramWidget onAuth={onAuth} size={size} />;
 }
 

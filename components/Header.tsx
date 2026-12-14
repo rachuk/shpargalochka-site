@@ -40,7 +40,7 @@ export function Header() {
             className="border border-teal-200 hover:border-teal-300 text-teal-700 px-4 py-2 rounded-xl text-sm font-semibold transition-colors">
             {d.login}
           </Link>
-          <Link href="/dashboard/orders/new"
+          <Link href={lp(locale, '/order')}
             className="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-xl text-sm font-semibold transition-colors shadow-sm shadow-teal-200">
             {d.order}
           </Link>
@@ -67,7 +67,7 @@ export function Header() {
             className="block mt-3 text-center border border-teal-200 text-teal-700 px-5 py-2.5 rounded-xl text-sm font-semibold">
             {d.login}
           </Link>
-          <Link href="/dashboard/orders/new" onClick={() => setOpen(false)}
+          <Link href={lp(locale, '/order')} onClick={() => setOpen(false)}
             className="block mt-2 text-center bg-teal-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold">
             {d.order}
           </Link>

@@ -59,7 +59,7 @@ export function AboutPage({ locale }: { locale: Locale }) {
         <h2 className="text-xl font-bold mb-3">{t.ctaTitle}</h2>
         <p className="text-gray-600 mb-6">{t.ctaText}</p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
-          <Link href="/dashboard/orders/new" className="bg-teal-700 hover:bg-teal-800 text-white px-8 py-3 rounded-xl font-semibold transition-colors">{t.create}</Link>
+          <Link href={lp(locale, '/order')} className="bg-teal-700 hover:bg-teal-800 text-white px-8 py-3 rounded-xl font-semibold transition-colors">{t.create}</Link>
           <Link href={lp(locale, '/helpers')} className="border-2 border-teal-700 text-teal-700 px-8 py-3 rounded-xl font-semibold hover:bg-teal-50 transition-colors">{t.experts}</Link>
         </div>
       </div>

@@ -105,7 +105,7 @@ export async function submitRegistration(payload: RegistrationPayload) {
 
 export interface PublicReview {
   id: number; text: string | null; date: string; customer_name: string; task_subject: string;
-  rating: number; recommend: boolean; executor_name: string | null; work_type_name: string | null;
+  rating: number | null; recommend: boolean; executor_name: string | null; work_type_name: string | null;
 }
 export interface ReviewsPage {
   reviews: PublicReview[]; total: number; page: number; pages: number;
@@ -136,8 +136,10 @@ export interface ExpertProfile extends PublicExpert {
   criteria_averages: Record<string, number> | null;
   subjects_full: { id: number | null; name: string; slug: string | null }[];
   latest_activity: string | null; first_task_date: string | null;
+  work_types?: { slug: string; name: string; name_ru: string; done: number }[];
 }
-export interface ExpertReview { id: number; text: string | null; date: string; customer_name: string; rating: number; recommend: boolean }
+/** `rating` is null when the customer left a text without marks. */
+export interface ExpertReview { id: number; text: string | null; date: string; customer_name: string; rating: number | null; recommend: boolean }
 
 /** One expert by the numeric id at the end of the profile slug ("olga-138"). */
 export const getExpert = (id: number) => fetchApi<ExpertProfile>(`/executors/${id}/`, 1800).then(cleanExpert) as Promise<ExpertProfile>;
@@ -177,5 +179,5 @@ export function isShowcaseReview(r: PublicReview): boolean {
   if (/^(добр|привіт|здрав|вітаю|hello|hi\b|доброго)/i.test(t)) return false;
   // Lines about money or the deal itself are chat replies, not feedback on the work.
   if (/(грош|перерах|оплат|деньг|я так розумію|я так понимаю)/i.test(t)) return false;
-  return r.rating >= 4.5;
+  return (r.rating ?? 0) >= 4.5;
 }

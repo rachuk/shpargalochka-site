@@ -85,13 +85,21 @@ export async function serviceMetadata(locale: Locale, slug: string, subject?: st
   const title = price ? `${base} — ${price}` : base;
   const path = servicePath(slug, subject);
   return {
-    title,
+    // Google cuts titles around 65 characters: the price matters more there than the brand.
+    title: title.length > 51 ? { absolute: title } : title,
     description: r.content?.description ?? t.defaultDescription(name),
     alternates: alternates(locale, path),
     openGraph: { title: `${title} | Шпаргалочка`, url: `${SITE}${lp(locale, path)}` },
     // Without its own text a page is thin: people can open it, Google does not index it.
     ...(r.content ? {} : { robots: { index: false, follow: true } }),
   };
+}
+
+/** Title and price for the share image. */
+export async function serviceOg(locale: Locale, slug: string, subject?: string) {
+  const r = await resolve(slug, subject, locale);
+  if (!r) return {};
+  return { title: r.content?.h1 ?? T[locale].defaultTitle(nameOf(r.workType, locale)), price: priceFrom(locale, r.facts?.prices?.from) };
 }
 
 export default async function ServicePage({ locale, slug, subject }: { locale: Locale; slug: string; subject?: string }) {
@@ -218,7 +226,7 @@ export default async function ServicePage({ locale, slug, subject }: { locale: L
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
                 {shownReviews.map(rv => (
                   <figure key={rv.id} className="rounded-2xl ring-1 ring-gray-100 p-5">
-                    <p className="text-amber-500 text-sm font-semibold">★ {rv.rating.toFixed(1)}</p>
+                    {rv.rating != null && <p className="text-amber-500 text-sm font-semibold">★ {rv.rating.toFixed(1)}</p>}
                     <blockquote className="mt-2 text-[15px] leading-6 text-gray-700 line-clamp-5">«{(rv.text || '').trim()}»</blockquote>
                     <figcaption className="mt-3 text-sm font-semibold text-gray-900">{publicName(rv.customer_name)}</figcaption>
                   </figure>

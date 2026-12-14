@@ -15,10 +15,11 @@ interface SearchSelectProps {
   value: string;
   onChange: (value: string) => void;
   error?: string;
+  emptyText?: string;
 }
 
 /** Combobox with type-to-filter, for long lists such as subjects (WAI-ARIA combobox pattern). */
-export default function SearchSelect({ label, placeholder, options, value, onChange, error }: SearchSelectProps) {
+export default function SearchSelect({ label, placeholder, options, value, onChange, error, emptyText = 'Нічого не знайдено' }: SearchSelectProps) {
   const id = useId();
   const listId = `${id}-list`;
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -78,7 +79,7 @@ export default function SearchSelect({ label, placeholder, options, value, onCha
       {error && <p className="mt-1.5 text-[13px] text-red-600">{error}</p>}
       {open && (
         <ul id={listId} role="listbox" className="absolute z-30 mt-2 w-full max-h-72 overflow-y-auto rounded-xl bg-white shadow-xl border border-[var(--dash-border)] py-1">
-          {filtered.length === 0 && <li className="px-4 py-3 text-sm text-[var(--dash-text-muted)]">Нічого не знайдено</li>}
+          {filtered.length === 0 && <li className="px-4 py-3 text-sm text-[var(--dash-text-muted)]">{emptyText}</li>}
           {filtered.map((o, i) => {
             const header = o.group && o.group !== lastGroup && !query ? o.group : null;
             lastGroup = o.group;

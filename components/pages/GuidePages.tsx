@@ -66,10 +66,17 @@ export async function guideMetadata(locale: Locale, slug: string): Promise<Metad
   const hasOther = !!(await getGuide(other, slug));
   const alt = alternates(locale, path);
   return {
-    title: c.title, description: c.description,
+    title: c.title.length > 51 ? { absolute: c.title } : c.title, description: c.description,
     alternates: hasOther ? alt : { canonical: alt.canonical },
     openGraph: { type: 'article', title: `${c.title} | Шпаргалочка`, publishedTime: c.date, locale: OG_LOCALE[locale] },
   };
+}
+
+/** Title for the share image. */
+export async function guideOg(locale: Locale, slug: string) {
+  const g = await getGuide(locale, slug);
+  if (!g) return {};
+  return { title: g.kind === 'legacy' ? g.post.title : g.content.title, kicker: T[locale].blog };
 }
 
 export async function GuidePage({ locale, slug }: { locale: Locale; slug: string }) {

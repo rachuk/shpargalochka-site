@@ -8,7 +8,7 @@ import { alternates, lp, SITE, type Locale } from '@/lib/i18n';
 
 const T = {
   uk: {
-    title: 'Шпаргалочка — курсові, дипломні та інші роботи від перевірених експертів',
+    title: 'Курсові, дипломні й реферати на замовлення | Шпаргалочка',
     description: 'Опишіть завдання — експерти з рейтингом і відгуками запропонують ціну. Безпечна угода: гроші заморожені до приймання роботи, 10 днів на перевірку.',
     badges: ['Безпечна угода', '10 днів на перевірку', 'Повернення коштів'],
     h1a: 'Курсові, дипломні та інші роботи — ', h1b: 'від перевірених експертів',
@@ -49,7 +49,7 @@ const T = {
     dateLocale: 'uk-UA',
   },
   ru: {
-    title: 'Шпаргалочка — курсовые, дипломные и другие работы от проверенных экспертов',
+    title: 'Курсовые, дипломные и рефераты на заказ | Шпаргалочка',
     description: 'Опишите задание — эксперты с рейтингом и отзывами предложат цену. Безопасная сделка: деньги заморожены до приёмки работы, 10 дней на проверку.',
     badges: ['Безопасная сделка', '10 дней на проверку', 'Возврат средств'],
     h1a: 'Курсовые, дипломные и другие работы — ', h1b: 'от проверенных экспертов',
@@ -138,7 +138,7 @@ function ReviewCard({ r, c }: { r: PublicReview; c: Copy }) {
   return (
     <figure className="flex flex-col rounded-2xl bg-white p-6 ring-1 ring-gray-100 shadow-sm h-full">
       <div className="flex items-center justify-between gap-3">
-        <Stars value={r.rating} label={c.rateLabel(r.rating.toFixed(1))} />
+        {r.rating != null ? <Stars value={r.rating} label={c.rateLabel(r.rating.toFixed(1))} /> : <span />}
         {r.work_type_name && <span className="text-[12px] text-gray-400 truncate">{r.work_type_name}</span>}
       </div>
       <blockquote className="mt-3 text-[15px] leading-6 text-gray-700 line-clamp-6 flex-1">«{(r.text || '').trim()}»</blockquote>
