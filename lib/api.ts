@@ -114,7 +114,13 @@ export interface ReviewsPage {
 export interface PublicExpert {
   id: number; name: string; slug: string; bio: string | null; average_rating: number; total_reviews: number;
   total_tasks: number; recommend_rate: number; subjects: { id: number; name: string; slug: string }[];
+  /** Reviews with words about the work, not only marks. */
+  text_reviews?: number;
 }
+
+/** A profile search engines should see: someone has written about this expert's work.
+ *  The others stay open to people (owner's decision, 2026-12-15). */
+export const isIndexableExpert = (e: PublicExpert) => (e.text_reviews ?? 0) > 0;
 export interface PopularService { code: string; name: string; name_ru?: string; slug: string; orders: number; experts: number; price_from: number | null }
 
 export const getReviews = (opts: { limit?: number; page?: number; withText?: boolean; quality?: boolean; workType?: string } = {}) => {

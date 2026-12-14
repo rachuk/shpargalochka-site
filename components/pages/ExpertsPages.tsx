@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import QuickTask from '@/components/landing/QuickTask';
-import { getExpert, getExpertReviews, getExpertsPage, getSubjects, publicName, type ExpertReview, type PublicExpert } from '@/lib/api';
+import { getExpert, getExpertReviews, getExpertsPage, getSubjects, isIndexableExpert, publicName, type ExpertReview, type PublicExpert } from '@/lib/api';
 import { alternates, lp, SITE, type Locale } from '@/lib/i18n';
 
 const TONES = ['bg-teal-600', 'bg-sky-600', 'bg-violet-600', 'bg-amber-600', 'bg-rose-600', 'bg-emerald-600'];
@@ -163,8 +163,8 @@ export async function expertMetadata(locale: Locale, slug: string): Promise<Meta
     title: { absolute: t.profileTitle(name, inTitle) },
     description: t.profileDescription(name, e.average_rating.toFixed(1), e.total_reviews, subj),
     alternates: alternates(locale, `/helpers/${e.slug}`),
-    // A profile with no reviews yet has nothing to show searchers.
-    ...(e.total_reviews > 0 ? {} : { robots: { index: false, follow: true } }),
+    // Marks without words make a near-empty page; it opens to search with the first real review.
+    ...(isIndexableExpert(e) ? {} : { robots: { index: false, follow: true } }),
   };
 }
 

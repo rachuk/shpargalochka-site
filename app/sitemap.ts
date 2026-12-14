@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { getAllExperts, getWorkTypes } from '@/lib/api';
+import { getAllExperts, getWorkTypes, isIndexableExpert } from '@/lib/api';
 import { listContent } from '@/lib/content';
 import { listGuides } from '@/lib/guides';
 import { lp, SITE, type Locale } from '@/lib/i18n';
@@ -45,7 +45,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .flatMap(([type, subject]) => pair(`/services/${type}/${subject}`, { changeFrequency: 'weekly', priority: 0.7 }));
   const ruGuides = new Set(guidesRu.map(g => g.slug));
   const guides = guidesUk.flatMap(g => pair(`/blog/${g.slug}`, { lastModified: g.date, changeFrequency: 'monthly', priority: 0.6 }, ruGuides.has(g.slug) ? ['uk', 'ru'] : ['uk']));
-  const profiles = experts.filter(e => e.total_reviews > 0)
+  const profiles = experts.filter(isIndexableExpert)
     .flatMap(e => pair(`/helpers/${e.slug}`, { changeFrequency: 'monthly', priority: 0.4 }));
 
   return [...pages, ...services, ...combos, ...guides, ...profiles];
