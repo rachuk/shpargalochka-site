@@ -51,6 +51,7 @@ PY
 
 case "${1:-}" in
 prepare)
+  [ -e $SAVE ] && { echo "The new site is live: $NEW serves the public. Use scripts/deploy.sh"; exit 1; }
   [ -z "$(git -C $SRC status --porcelain)" ] || { echo "Uncommitted changes in $SRC"; exit 1; }
   [ -d $NEW/.git ] || git clone -q "$(git -C $OLD remote get-url origin)" $NEW
   cd $NEW && git fetch -q origin
