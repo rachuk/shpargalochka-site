@@ -53,10 +53,12 @@ case "${1:-}" in
 prepare)
   [ -z "$(git -C $SRC status --porcelain)" ] || { echo "Uncommitted changes in $SRC"; exit 1; }
   [ -d $NEW/.git ] || git clone -q "$(git -C $OLD remote get-url origin)" $NEW
-  cd $NEW && git fetch -q origin && git checkout -q -B master origin/master
-  git merge -q --no-edit -X theirs origin/feat/cabinet-v2 -m "Launch the new site: merge feat/cabinet-v2"
-  # The branch is the source of truth: nothing of the old site may slip back in.
-  git diff --quiet origin/feat/cabinet-v2 -- app components lib content || { echo 'Merged tree differs from the branch:'; git diff --stat origin/feat/cabinet-v2 -- app components lib content; exit 1; }
+  cd $NEW && git fetch -q origin
+  # master has one commit the branch does not: the analytics tag, which the branch has as its own
+  # commit. The tree is the branch's; master's history is kept as the second parent.
+  git checkout -q -B master origin/feat/cabinet-v2
+  git merge -q -s ours origin/master -m "Launch the new site: feat/cabinet-v2 becomes master"
+  git diff --quiet origin/feat/cabinet-v2 || { echo 'Tree differs from the branch'; exit 1; }
   cp $SRC/.env.local .env.local
   rsync -a --delete $SRC/node_modules/ node_modules/
   NODE_ENV=production node node_modules/.bin/next build > build.log 2>&1 || { tail -30 build.log; exit 1; }
